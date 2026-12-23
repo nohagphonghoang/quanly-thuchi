@@ -1,0 +1,349 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/bootstrap.php';
+
+$user = require_permission('finance.transactions');
+$userId = (int)$user['id'];
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+function resolve_user_wallet(PDO $pdo, int $userId, mixed $rawWalletId): ?int
+{
+    if ($rawWalletId === null || $rawWalletId === '') {
+        $defaultStmt = $pdo->prepare(
+            'SELECT wallet_id FROM wallets WHERE user_id = ? AND is_active = TRUE ORDER BY wallet_id ASC LIMIT 1'
+        );
+        $defaultStmt->execute([$userId]);
+        $defaultId = $defaultStmt->fetchColumn();
+        return $defaultId === false ? null : (int)$defaultId;
+    }
+    $walletId = filter_var($rawWalletId, FILTER_VALIDATE_INT);
+    if (!$walletId || $walletId < 1) {
+        json_response(['error' => 'Mã ví không hợp lệ.'], 400);
+    }
+    $check = $pdo->prepare('SELECT wallet_id FROM wallets WHERE wallet_id = ? AND user_id = ? AND is_active = TRUE');
+    $check->execute([$walletId, $userId]);
+    if (!$check->fetchColumn()) {
+        json_response(['error' => 'Ví không tồn tại hoặc không thuộc tài khoản của bạn.'], 403);
+    }
+    return (int)$walletId;
+}
+
+if ($method === 'GET') {
+    $where = ['t.user_id = ?'];
+    $params = [$userId];
+
+    $monthValue = $_GET['month'] ?? '';
+    if (!is_string($monthValue)) {
+        json_response(['error' => 'Tháng không hợp lệ.'], 400);
+    }
+    $month = trim($monthValue);
+    if ($month !== '') {
+        if (!is_valid_month($month)) {
+            json_response(['error' => 'Tháng phải có định dạng YYYY-MM.'], 400);
+        }
+        $selectedMonth = DateTimeImmutable::createFromFormat('!Y-m', $month);
+        $where[] = 't.transaction_date >= ? AND t.transaction_date < ?';
+        $params[] = $selectedMonth->format('Y-m-01');
+        $params[] = $selectedMonth->modify('+1 month')->format('Y-m-01');
+    }
+
+    $typeValue = $_GET['type'] ?? '';
+    if (!is_string($typeValue)) {
+        json_response(['error' => 'Loại giao dịch không hợp lệ.'], 400);
+    }
+    $type = $typeValue;
+    if ($type !== '') {
+        if (!in_array($type, ['Thu', 'Chi', 'Transfer'], true)) {
+            json_response(['error' => 'Loại giao dịch không hợp lệ.'], 400);
+        }
+        $where[] = 't.transaction_type = ?';
+        $params[] = $type;
+    }
+
+    $searchValue = $_GET['q'] ?? '';
+    if (!is_string($searchValue)) {
+        json_response(['error' => 'Từ khóa tìm kiếm không hợp lệ.'], 400);
+    }
+    $search = trim($searchValue);
+    if ($search !== '') {
+        $like = '%' . mb_substr($search, 0, 100) . '%';
+        $where[] = '(t.description LIKE ? OR c.name LIKE ? OR w.name LIKE ?)';
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+    }
+
+    $sql = 'SELECT t.transaction_id, t.transaction_date, t.transaction_type, t.amount,
+                   t.description, t.reconcile_status, t.wallet_id, t.counter_wallet_id,
+                   c.name AS category_name, w.name AS wallet_name, cw.name AS counter_wallet_name,
+                   t.category_confidence, t.category_explanation, t.category_source
+            FROM transactions t
+            LEFT JOIN categories c ON c.category_id = t.category_id
+            LEFT JOIN wallets w ON w.wallet_id = t.wallet_id
+            LEFT JOIN wallets cw ON cw.wallet_id = t.counter_wallet_id
+            WHERE ' . implode(' AND ', $where) . '
+            ORDER BY t.transaction_date DESC, t.transaction_id DESC
+            LIMIT 500';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+
+    $invoiceStmt = $pdo->prepare(
+        'SELECT invoice_id, matched_tx_id, vendor_name, invoice_date, total_amount,
+                ocr_confidence, similarity_score, status
+         FROM invoices
+         WHERE user_id = ?
+         ORDER BY invoice_id DESC
+         LIMIT 100'
+    );
+    $invoiceStmt->execute([$userId]);
+
+    $candidateStmt = $pdo->prepare(
+        "SELECT t.transaction_id, t.transaction_date, t.amount, t.description,
+                c.name AS category_name
+         FROM transactions t
+         LEFT JOIN categories c ON c.category_id = t.category_id
+         WHERE t.user_id = ? AND t.transaction_type = 'Chi'
+           AND t.reconcile_status <> 'Matched'
+         ORDER BY t.transaction_date DESC, t.transaction_id DESC
+         LIMIT 200"
+    );
+    $candidateStmt->execute([$userId]);
+
+    json_response([
+        'transactions' => $stmt->fetchAll(),
+        'invoices' => $invoiceStmt->fetchAll(),
+        'reconcile_candidates' => $candidateStmt->fetchAll(),
+    ]);
+}
+
+if ($method === 'POST') {
+    $input = request_json();
+    $action = $input['action'] ?? 'add';
+
+    if ($action === 'reconcile') {
+        $invoiceId = filter_var($input['invoice_id'] ?? null, FILTER_VALIDATE_INT);
+        $rawTransactionId = $input['transaction_id'] ?? null;
+        $transactionId = $rawTransactionId === null || $rawTransactionId === ''
+            ? null
+            : filter_var($rawTransactionId, FILTER_VALIDATE_INT);
+        if (!$invoiceId || $transactionId === false || ($transactionId !== null && $transactionId < 1)) {
+            json_response(['error' => 'Mã hóa đơn hoặc giao dịch không hợp lệ.'], 400);
+        }
+
+        $pdo->beginTransaction();
+        $invoiceStmt = $pdo->prepare(
+            'SELECT matched_tx_id FROM invoices WHERE invoice_id = ? AND user_id = ? FOR UPDATE'
+        );
+        $invoiceStmt->execute([$invoiceId, $userId]);
+        $invoice = $invoiceStmt->fetch();
+        if (!$invoice) {
+            $pdo->rollBack();
+            json_response(['error' => 'Không tìm thấy hóa đơn.'], 404);
+        }
+
+        if ($transactionId !== null) {
+            $transactionStmt = $pdo->prepare(
+                "SELECT transaction_id FROM transactions
+                 WHERE transaction_id = ? AND user_id = ? AND transaction_type = 'Chi'
+                   AND NOT EXISTS (
+                     SELECT 1 FROM invoices i
+                     WHERE i.matched_tx_id = transactions.transaction_id
+                       AND i.invoice_id <> ?
+                   )
+                 FOR UPDATE"
+            );
+            $transactionStmt->execute([$transactionId, $userId, $invoiceId]);
+            if (!$transactionStmt->fetch()) {
+                $pdo->rollBack();
+                json_response(['error' => 'Chỉ có thể đối soát với giao dịch chi chưa khớp của tài khoản này.'], 400);
+            }
+        }
+
+        $previousId = $invoice['matched_tx_id'] === null ? null : (int)$invoice['matched_tx_id'];
+        if ($previousId !== null && $previousId !== $transactionId) {
+            $releaseStmt = $pdo->prepare(
+                "UPDATE transactions SET reconcile_status = 'Unmatched'
+                 WHERE transaction_id = ? AND user_id = ?
+                   AND NOT EXISTS (
+                     SELECT 1 FROM invoices i
+                     WHERE i.matched_tx_id = ?
+                       AND i.invoice_id <> ?
+                   )"
+            );
+            $releaseStmt->execute([$previousId, $userId, $previousId, $invoiceId]);
+        }
+
+        $status = $transactionId === null ? 'Unmatched' : 'Matched';
+        $updateInvoice = $pdo->prepare(
+            'UPDATE invoices SET matched_tx_id = ?, status = ? WHERE invoice_id = ? AND user_id = ?'
+        );
+        $updateInvoice->execute([$transactionId, $status, $invoiceId, $userId]);
+        if ($transactionId !== null) {
+            $updateTransaction = $pdo->prepare(
+                "UPDATE transactions SET reconcile_status = 'Matched'
+                 WHERE transaction_id = ? AND user_id = ?"
+            );
+            $updateTransaction->execute([$transactionId, $userId]);
+        }
+        $pdo->commit();
+        audit_log($pdo, $userId, 'reconcile', 'invoice', (string)$invoiceId, [
+            'transaction_id' => $transactionId,
+            'status' => $status,
+        ]);
+        json_response(['success' => true, 'status' => $status]);
+    }
+
+    if ($action === 'update') {
+        $transactionId = filter_var($input['transaction_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$transactionId || $transactionId < 1) {
+            json_response(['error' => 'Mã giao dịch không hợp lệ.'], 400);
+        }
+        $date = is_string($input['transaction_date'] ?? null) ? trim((string)$input['transaction_date']) : '';
+        $type = $input['transaction_type'] ?? '';
+        $amount = is_numeric($input['amount'] ?? null) ? round((float)$input['amount']) : 0;
+        $description = is_string($input['description'] ?? null) ? trim((string)$input['description']) : '';
+        $category = is_string($input['category'] ?? null) ? trim((string)$input['category']) : '';
+        if (!is_valid_date($date) || !in_array($type, ['Thu', 'Chi'], true) || $amount <= 0 ||
+            $description === '' || mb_strlen($description) > 255 || mb_strlen($category) > 100) {
+            json_response(['error' => 'Dữ liệu giao dịch cập nhật không hợp lệ.'], 400);
+        }
+
+        $existingStmt = $pdo->prepare(
+            'SELECT transaction_type, wallet_id FROM transactions WHERE transaction_id = ? AND user_id = ?'
+        );
+        $existingStmt->execute([$transactionId, $userId]);
+        $existing = $existingStmt->fetch();
+        if (!$existing) {
+            json_response(['error' => 'Không tìm thấy giao dịch.'], 404);
+        }
+        if ($existing['transaction_type'] === 'Transfer') {
+            json_response(['error' => 'Không thể chuyển đổi giao dịch chuyển tiền nội bộ thành Thu/Chi. Hãy xóa và tạo lại nếu cần.'], 400);
+        }
+
+        $walletId = array_key_exists('wallet_id', $input)
+            ? resolve_user_wallet($pdo, $userId, $input['wallet_id'])
+            : ($existing['wallet_id'] === null ? null : (int)$existing['wallet_id']);
+
+        $categoryResult = category_result_for($pdo, $userId, $category, $type, $description);
+
+        $pdo->beginTransaction();
+        if ($existing['transaction_type'] === 'Chi' && $type === 'Thu') {
+            $pdo->prepare(
+                "UPDATE invoices SET matched_tx_id = NULL, status = 'Unmatched'
+                 WHERE matched_tx_id = ? AND user_id = ?"
+            )->execute([$transactionId, $userId]);
+            $pdo->prepare(
+                "UPDATE transactions SET reconcile_status = 'Unmatched' WHERE transaction_id = ? AND user_id = ?"
+            )->execute([$transactionId, $userId]);
+        }
+        $stmt = $pdo->prepare(
+            'UPDATE transactions
+             SET wallet_id = ?, category_id = ?, transaction_type = ?, transaction_date = ?, amount = ?, description = ?,
+                 category_confidence = ?, category_explanation = ?, category_source = ?
+             WHERE transaction_id = ? AND user_id = ?'
+        );
+        $stmt->execute([
+            $walletId,
+            $categoryResult['category_id'],
+            $type,
+            $date,
+            $amount,
+            $description,
+            $categoryResult['confidence'],
+            $categoryResult['explanation'],
+            $categoryResult['source'],
+            $transactionId,
+            $userId,
+        ]);
+        $pdo->commit();
+
+        audit_log($pdo, $userId, 'update', 'transaction', (string)$transactionId, [
+            'type' => $type,
+            'amount' => $amount,
+        ]);
+        json_response(['success' => true]);
+    }
+
+    if ($action !== 'add') {
+        json_response(['error' => 'Thao tác không được hỗ trợ.'], 400);
+    }
+
+    $dateValue = $input['transaction_date'] ?? '';
+    $date = is_string($dateValue) ? trim($dateValue) : '';
+    $amountValue = $input['amount'] ?? null;
+    $amount = is_int($amountValue) || is_float($amountValue) || is_string($amountValue)
+        ? filter_var($amountValue, FILTER_VALIDATE_FLOAT)
+        : false;
+    $type = $input['transaction_type'] ?? '';
+    $descriptionValue = $input['description'] ?? '';
+    $categoryValue = $input['category'] ?? '';
+    $description = is_string($descriptionValue) ? trim($descriptionValue) : '';
+    $category = is_string($categoryValue) ? trim($categoryValue) : '';
+
+    if (!is_valid_date($date)) {
+        json_response(['error' => 'Ngày giao dịch phải có định dạng YYYY-MM-DD hợp lệ.'], 400);
+    }
+    if (!is_string($type) || !in_array($type, ['Thu', 'Chi'], true) || $amount === false || $amount <= 0) {
+        json_response(['error' => 'Loại giao dịch hoặc số tiền không hợp lệ.'], 400);
+    }
+    if (($descriptionValue !== null && !is_string($descriptionValue)) ||
+        ($categoryValue !== null && !is_string($categoryValue)) ||
+        $description === '' || mb_strlen($description) > 255 || mb_strlen($category) > 100) {
+        json_response(['error' => 'Vui lòng nhập mô tả và danh mục hợp lệ.'], 400);
+    }
+
+    $walletId = resolve_user_wallet($pdo, $userId, $input['wallet_id'] ?? null);
+    $categoryResult = category_result_for($pdo, $userId, $category, $type, $description);
+    $stmt = $pdo->prepare(
+        'INSERT INTO transactions
+           (user_id, wallet_id, category_id, transaction_type, transaction_date, amount, description,
+            category_confidence, category_explanation, category_source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $stmt->execute([
+        $userId,
+        $walletId,
+        $categoryResult['category_id'],
+        $type,
+        $date,
+        round((float)$amount),
+        $description,
+        $categoryResult['confidence'],
+        $categoryResult['explanation'],
+        $categoryResult['source'],
+    ]);
+    $transactionId = (int)$pdo->lastInsertId();
+    audit_log($pdo, $userId, 'create', 'transaction', (string)$transactionId, [
+        'type' => $type,
+        'amount' => round((float)$amount),
+    ]);
+    json_response(['success' => true, 'transaction_id' => $transactionId], 201);
+}
+
+if ($method === 'DELETE') {
+    $input = request_json();
+    $transactionId = filter_var($input['transaction_id'] ?? $_GET['id'] ?? null, FILTER_VALIDATE_INT);
+    if (!$transactionId || $transactionId < 1) {
+        json_response(['error' => 'Mã giao dịch không hợp lệ.'], 400);
+    }
+
+    $pdo->beginTransaction();
+    $releaseInvoices = $pdo->prepare(
+        "UPDATE invoices SET matched_tx_id = NULL, status = 'Unmatched'
+         WHERE matched_tx_id = ? AND user_id = ?"
+    );
+    $releaseInvoices->execute([$transactionId, $userId]);
+    $stmt = $pdo->prepare('DELETE FROM transactions WHERE transaction_id = ? AND user_id = ?');
+    $stmt->execute([$transactionId, $userId]);
+    if ($stmt->rowCount() === 0) {
+        $pdo->rollBack();
+        json_response(['error' => 'Không tìm thấy giao dịch.'], 404);
+    }
+    $pdo->commit();
+    audit_log($pdo, $userId, 'delete', 'transaction', (string)$transactionId);
+    json_response(['success' => true]);
+}
+
+header('Allow: GET, POST, DELETE');
+json_response(['error' => 'Phương thức không được hỗ trợ.'], 405);

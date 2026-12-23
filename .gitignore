@@ -1,0 +1,11 @@
+.env
+tk
+backup_*.sql
+*.log
+__pycache__/
+*.pyc
+.venv/
+uploads/csv/*
+!uploads/csv/.gitkeep
+uploads/invoices/*
+!uploads/invoices/.gitkeep

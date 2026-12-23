@@ -1,0 +1,398 @@
+<?php
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Cache-Control: no-store');
+
+require_once __DIR__ . '/../config/db.php';
+
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    $isHttps = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+    session_set_cookie_params([
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure' => $isHttps,
+    ]);
+    session_start();
+}
+
+const ROLE_PERMISSIONS = [
+    'admin' => [
+        'admin.dashboard',
+        'admin.users',
+        'admin.categories',
+        'admin.ml',
+        'admin.logs',
+        'account.profile',
+        'account.password',
+    ],
+    'user' => [
+        'finance.dashboard',
+        'finance.transactions',
+        'finance.resources',
+        'finance.categories',
+        'finance.transfer',
+        'finance.forecast',
+        'finance.simulation',
+        'finance.anomaly',
+        'finance.import_export',
+        'finance.invoices',
+        'account.profile',
+        'account.password',
+    ],
+];
+
+function json_response(array $payload, int $status = 200): void
+{
+    http_response_code($status);
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+function csrf_token(bool $rotate = false): string
+{
+    if ($rotate || empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function verify_csrf_token(): void
+{
+    $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+    if (!in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        return;
+    }
+    $expected = $_SESSION['csrf_token'] ?? '';
+    $provided = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+    if (!is_string($expected) || $expected === '' || !is_string($provided) || !hash_equals($expected, $provided)) {
+        json_response(['error' => 'Phiên làm việc không hợp lệ hoặc thiếu mã bảo mật CSRF. Vui lòng tải lại trang.'], 403);
+    }
+}
+
+function permissions_for_role(string $role): array
+{
+    return ROLE_PERMISSIONS[$role] ?? [];
+}
+
+function user_has_permission(array $user, string $permission): bool
+{
+    return in_array($permission, permissions_for_role((string)($user['role'] ?? '')), true);
+}
+
+function current_user(): ?array
+{
+    return isset($_SESSION['user']) && is_array($_SESSION['user'])
+        ? $_SESSION['user']
+        : null;
+}
+
+function require_authenticated_user(bool $checkCsrf = true): array
+{
+    global $pdo;
+    $user = current_user();
+    if (!$user || !isset($user['id'])) {
+        json_response(['error' => 'Chưa đăng nhập.'], 401);
+    }
+    $stmt = $pdo->prepare(
+        'SELECT u.user_id, u.full_name, u.email, u.is_active, r.name AS role
+         FROM users u
+         JOIN roles r ON r.role_id = u.role_id
+         WHERE u.user_id = ?'
+    );
+    $stmt->execute([(int)$user['id']]);
+    $record = $stmt->fetch();
+    if (!$record || !(bool)$record['is_active']) {
+        $_SESSION = [];
+        json_response(['error' => 'Tài khoản không còn hoạt động hoặc đã bị khóa.'], 401);
+    }
+    $freshUser = [
+        'id' => (int)$record['user_id'],
+        'name' => $record['full_name'],
+        'email' => $record['email'],
+        'role' => $record['role'],
+    ];
+    $_SESSION['user'] = $freshUser;
+    if ($checkCsrf) {
+        verify_csrf_token();
+    }
+    return $freshUser;
+}
+
+function require_role(string $role): array
+{
+    global $pdo;
+    $user = require_authenticated_user();
+    if ($user['role'] !== $role) {
+        audit_log($pdo, (int)$user['id'], 'access_denied', 'rbac', $role, [
+            'user_role' => $user['role'],
+            'uri' => $_SERVER['REQUEST_URI'] ?? '',
+        ]);
+        json_response(['error' => 'Không có quyền truy cập chức năng này.'], 403);
+    }
+    return $user;
+}
+
+function require_permission(string $permission): array
+{
+    global $pdo;
+    $user = require_authenticated_user();
+    if (!user_has_permission($user, $permission)) {
+        audit_log($pdo, (int)$user['id'], 'access_denied', 'permission', $permission, [
+            'user_role' => $user['role'],
+            'uri' => $_SERVER['REQUEST_URI'] ?? '',
+        ]);
+        json_response(['error' => 'Vai trò của bạn không có quyền thực hiện chức năng này.'], 403);
+    }
+    return $user;
+}
+
+function audit_log(PDO $pdo, ?int $userId, string $action, string $entityType, ?string $entityId, array $details = []): void
+{
+    try {
+        $stmt = $pdo->prepare(
+            'INSERT INTO audit_logs(user_id, action, entity_type, entity_id, details, ip_address)
+             VALUES(?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $userId,
+            mb_substr($action, 0, 80),
+            mb_substr($entityType, 0, 50),
+            $entityId !== null ? mb_substr($entityId, 0, 80) : null,
+            json_encode($details, JSON_UNESCAPED_UNICODE),
+            $_SERVER['REMOTE_ADDR'] ?? null,
+        ]);
+    } catch (Throwable $exception) {
+        error_log('audit_log failed: ' . $exception->getMessage());
+    }
+}
+
+function system_error_log(PDO $pdo, ?int $userId, string $severity, string $source, string $message, array $context = []): void
+{
+    $allowedSeverity = ['info', 'warning', 'error', 'critical'];
+    if (!in_array($severity, $allowedSeverity, true)) {
+        $severity = 'error';
+    }
+    try {
+        $stmt = $pdo->prepare(
+            'INSERT INTO system_error_logs(user_id, severity, source, message, context)
+             VALUES(?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $userId,
+            $severity,
+            mb_substr($source, 0, 100),
+            mb_substr($message, 0, 1000),
+            json_encode($context, JSON_UNESCAPED_UNICODE),
+        ]);
+    } catch (Throwable $exception) {
+        error_log('system_error_log failed: ' . $exception->getMessage());
+    }
+}
+
+function is_valid_date(string $value): bool
+{
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    return $parsed !== false && $parsed->format('Y-m-d') === $value;
+}
+
+function is_valid_month(string $value): bool
+{
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m', $value);
+    return $parsed !== false && $parsed->format('Y-m') === $value;
+}
+
+function request_json(): array
+{
+    $raw = file_get_contents('php://input');
+    if ($raw === false || $raw === '') {
+        return [];
+    }
+
+    $data = json_decode($raw, true);
+    if (!is_array($data)) {
+        json_response(['error' => 'Nội dung JSON không hợp lệ.'], 400);
+    }
+    return $data;
+}
+
+function category_id_for(PDO $pdo, int $userId, ?string $name, string $type): ?int
+{
+    $name = trim((string)$name);
+    if ($name === '') {
+        return null;
+    }
+
+    $select = $pdo->prepare(
+        'SELECT category_id
+         FROM categories
+         WHERE name = ? AND (user_id = ? OR user_id IS NULL)
+         ORDER BY (user_id IS NULL) ASC, category_id ASC
+         LIMIT 1'
+    );
+    $select->execute([$name, $userId]);
+    $categoryId = $select->fetchColumn();
+    if ($categoryId !== false) {
+        return (int)$categoryId;
+    }
+
+    $insert = $pdo->prepare(
+        'INSERT INTO categories (user_id, name, category_type, is_system) VALUES (?, ?, ?, FALSE)'
+    );
+    $insert->execute([$userId, $name, in_array($type, ['Thu', 'Chi'], true) ? $type : 'Chung']);
+    return (int)$pdo->lastInsertId();
+}
+
+function run_python_script(string $scriptName, array $args = [], ?array $stdinPayload = null): array
+{
+    putenv('PYTHONIOENCODING=utf-8');
+    putenv('PYTHONUTF8=1');
+    $python = getenv('PYTHON_BIN') ?: (PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3');
+    $script = __DIR__ . '/../python/' . $scriptName;
+    $command = array_merge([$python, $script], $args);
+    $process = proc_open(
+        $command,
+        [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ],
+        $pipes
+    );
+    if (!is_resource($process)) {
+        throw new RuntimeException('Không thể khởi chạy mô-đun Python.');
+    }
+
+    if ($stdinPayload !== null) {
+        fwrite($pipes[0], json_encode($stdinPayload, JSON_UNESCAPED_UNICODE));
+    }
+    fclose($pipes[0]);
+    $output = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $errorOutput = stream_get_contents($pipes[2]);
+    fclose($pipes[2]);
+    $exitCode = proc_close($process);
+    $result = json_decode((string)$output, true);
+    if ($exitCode !== 0 || !is_array($result)) {
+        error_log($scriptName . ' failed: ' . trim((string)$errorOutput));
+        throw new RuntimeException('Mô-đun Python trả về dữ liệu không hợp lệ.');
+    }
+    return $result;
+}
+
+function run_python_json(string $scriptName, string $mode, array $payload): array
+{
+    return run_python_script($scriptName, [$mode], $payload);
+}
+
+function fetch_classification_history(PDO $pdo, int $userId, string $type): array
+{
+    $historyStmt = $pdo->prepare(
+        'SELECT c.name AS category, t.description
+         FROM transactions t
+         JOIN categories c ON c.category_id = t.category_id
+         WHERE t.user_id = ? AND t.transaction_type = ?
+         ORDER BY t.transaction_id DESC
+         LIMIT 400'
+    );
+    $historyStmt->execute([$userId, $type]);
+    $txHistory = $historyStmt->fetchAll();
+
+    $labelStmt = $pdo->prepare(
+        "SELECT c.name AS category, l.description
+         FROM training_labels l
+         JOIN categories c ON c.category_id = l.category_id
+         WHERE l.is_active = TRUE
+           AND (l.user_id IS NULL OR l.user_id = ?)
+           AND (c.category_type = ? OR c.category_type = 'Chung')
+         ORDER BY l.label_id DESC
+         LIMIT 300"
+    );
+    $labelStmt->execute([$userId, $type]);
+    $labelHistory = $labelStmt->fetchAll();
+
+    return array_merge($txHistory, $labelHistory);
+}
+
+function category_result_for(PDO $pdo, int $userId, ?string $name, string $type, string $description): array
+{
+    $providedName = trim((string)$name);
+    if ($providedName !== '') {
+        return [
+            'category_id' => category_id_for($pdo, $userId, $providedName, $type),
+            'confidence' => 1.0,
+            'source' => 'User',
+            'explanation' => 'Danh mục do người dùng chọn.',
+        ];
+    }
+
+    $history = fetch_classification_history($pdo, $userId, $type);
+    $prediction = run_python_json('finance_ml.py', 'classify', [
+        'description' => $description,
+        'history' => $history,
+    ]);
+    $categoryName = is_string($prediction['category'] ?? null)
+        ? trim((string)$prediction['category'])
+        : 'Khác';
+    $confidence = is_numeric($prediction['confidence'] ?? null)
+        ? min(1.0, max(0.0, (float)$prediction['confidence']))
+        : 0.0;
+    $explanation = is_string($prediction['explanation'] ?? null)
+        ? trim((string)$prediction['explanation'])
+        : 'Không có giải thích phân loại.';
+    return [
+        'category_id' => category_id_for($pdo, $userId, $categoryName ?: 'Khác', $type),
+        'confidence' => $confidence,
+        'source' => $confidence > 0 ? 'ML' : 'Default',
+        'explanation' => mb_substr($explanation, 0, 255),
+    ];
+}
+
+function category_batch_results_for(PDO $pdo, int $userId, string $type, array $descriptions): array
+{
+    if (!$descriptions) {
+        return [];
+    }
+    $history = fetch_classification_history($pdo, $userId, $type);
+    $batch = run_python_json('finance_ml.py', 'classify_batch', [
+        'descriptions' => array_values($descriptions),
+        'history' => $history,
+    ]);
+    $rawResults = is_array($batch['results'] ?? null) ? $batch['results'] : [];
+    $resolved = [];
+    foreach ($descriptions as $index => $description) {
+        $prediction = is_array($rawResults[$index] ?? null) ? $rawResults[$index] : [];
+        $categoryName = is_string($prediction['category'] ?? null)
+            ? trim((string)$prediction['category'])
+            : 'Khác';
+        $confidence = is_numeric($prediction['confidence'] ?? null)
+            ? min(1.0, max(0.0, (float)$prediction['confidence']))
+            : 0.0;
+        $explanation = is_string($prediction['explanation'] ?? null)
+            ? trim((string)$prediction['explanation'])
+            : 'Không có giải thích phân loại.';
+        $resolved[$index] = [
+            'category_id' => category_id_for($pdo, $userId, $categoryName ?: 'Khác', $type),
+            'confidence' => $confidence,
+            'source' => $confidence > 0 ? 'ML' : 'Default',
+            'explanation' => mb_substr($explanation, 0, 255),
+        ];
+    }
+    return $resolved;
+}
+
+set_exception_handler(static function (Throwable $exception): void {
+    global $pdo;
+    error_log((string)$exception);
+    if (isset($pdo) && $pdo instanceof PDO) {
+        $uid = isset($_SESSION['user']['id']) ? (int)$_SESSION['user']['id'] : null;
+        system_error_log($pdo, $uid, 'error', 'server', $exception->getMessage(), [
+            'uri' => $_SERVER['REQUEST_URI'] ?? '',
+        ]);
+    }
+    json_response(['error' => 'Máy chủ không thể xử lý yêu cầu.'], 500);
+});

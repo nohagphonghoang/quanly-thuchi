@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+tk
+docs/
+uploads/csv/*
+!uploads/csv/.gitkeep
+uploads/invoices/*
+!uploads/invoices/.gitkeep
+*.log
+backup_*.sql
+__pycache__/
+*.pyc

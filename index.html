@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FinGuard — Quản lý thu chi &amp; phân tích tài chính</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="assets/css/style.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+  <script src="assets/js/dashboard.js" defer></script>
+</head>
+<body>
+
+<!-- ==================== AUTH SCREEN ==================== -->
+<main id="authPanel" class="auth-shell">
+  <section class="auth-card">
+    <aside class="auth-brand-pane">
+      <div>
+        <div class="auth-brand-badge">
+          <i class="bi bi-shield-check"></i>
+          <span>FINGUARD PERSONAL FINANCE</span>
+        </div>
+        <h1 class="h2 fw-bold mt-4 mb-2">Kiểm soát dòng tiền thông minh &amp; an toàn</h1>
+        <p class="mb-0" style="color:rgba(248,250,252,.78);font-size:.92rem;">
+          Theo dõi thu chi đa ví, đối soát hóa đơn OCR, dự báo chi tiêu 3 lớp và phát hiện bất thường bằng Machine Learning.
+        </p>
+        <ul class="auth-feature-list">
+          <li>
+            <span class="auth-feature-icon"><i class="bi bi-lock"></i></span>
+            <div><strong class="d-block text-white">Phân quyền Least Privilege</strong>Tách biệt hoàn toàn dữ liệu cá nhân của Người dùng và bảng điều hành ẩn danh của Quản trị viên.</div>
+          </li>
+          <li>
+            <span class="auth-feature-icon"><i class="bi bi-graph-up-arrow"></i></span>
+            <div><strong class="d-block text-white">Dự báo 3 lớp &amp; Mô phỏng What-if</strong>Kết hợp chi định kỳ, xu hướng 6 tháng và biến động mùa vụ kèm khoảng tin cậy minh bạch.</div>
+          </li>
+          <li>
+            <span class="auth-feature-icon"><i class="bi bi-cpu"></i></span>
+            <div><strong class="d-block text-white">Phân loại &amp; Cảnh báo bất thường</strong>Naive Bayes tự gán danh mục và Modified Z-score (MAD) cảnh báo khoản chi đột biến.</div>
+          </li>
+        </ul>
+      </div>
+      <div class="small" style="color:rgba(248,250,252,.6);">
+        Bảo vệ phiên làm việc với CSRF Token, Cookie HttpOnly &amp; Audit Logging.
+      </div>
+    </aside>
+
+    <div class="auth-form-pane">
+      <div class="mb-3 d-lg-none">
+        <span class="badge text-bg-primary mb-2">FinGuard</span>
+        <h1 class="h4 fw-bold mb-0">Quản lý thu chi cá nhân</h1>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="showLoginTabBtn" class="auth-tab-btn active" type="button">Đăng nhập</button>
+        <button id="showRegisterTabBtn" class="auth-tab-btn" type="button">Đăng ký tài khoản</button>
+      </div>
+
+      <div id="authAlert" class="alert d-none py-2 small mb-3" role="status" aria-live="polite"></div>
+
+      <form id="loginForm">
+        <h2 class="h5 fw-bold mb-1">Chào mừng trở lại</h2>
+        <p class="small text-secondary mb-3">Nhập email và mật khẩu để vào không gian làm việc của bạn.</p>
+        <div class="mb-3">
+          <label class="form-label" for="loginEmail">Email</label>
+          <div class="input-group">
+            <span class="input-group-text bg-white"><i class="bi bi-envelope text-secondary"></i></span>
+            <input id="loginEmail" name="email" type="email" class="form-control" placeholder="name@example.com" autocomplete="email" required>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="loginPassword">Mật khẩu</label>
+          <div class="input-group">
+            <span class="input-group-text bg-white"><i class="bi bi-key text-secondary"></i></span>
+            <input id="loginPassword" name="password" type="password" class="form-control" placeholder="••••••••" autocomplete="current-password" required>
+            <button id="toggleLoginPassword" class="btn btn-outline-secondary" type="button" aria-label="Hiện hoặc ẩn mật khẩu"><i class="bi bi-eye"></i></button>
+          </div>
+        </div>
+        <button id="loginSubmitBtn" class="btn btn-primary w-100 py-2" type="submit">
+          <i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập
+        </button>
+      </form>
+
+      <form id="registerForm" hidden>
+        <h2 class="h5 fw-bold mb-1">Tạo tài khoản Người dùng</h2>
+        <p class="small text-secondary mb-3">Hệ thống tự khởi tạo sẵn ví Tiền mặt và Ngân hàng cho tài khoản mới.</p>
+        <div class="mb-2">
+          <label class="form-label" for="regFullName">Họ và tên</label>
+          <input id="regFullName" name="full_name" class="form-control" placeholder="Nguyễn Văn A" minlength="2" maxlength="120" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label" for="regEmail">Email</label>
+          <input id="regEmail" name="email" type="email" class="form-control" placeholder="name@example.com" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="regPassword">Mật khẩu</label>
+          <input id="regPassword" name="password" type="password" class="form-control" minlength="8" maxlength="128" placeholder="Tối thiểu 8 ký tự" required>
+        </div>
+        <button id="registerSubmitBtn" class="btn btn-primary w-100 py-2" type="submit">
+          <i class="bi bi-person-plus me-1"></i>Đăng ký ngay
+        </button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== APP SHELL ==================== -->
+<div id="appPanel" class="app-shell" hidden>
+  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+
+  <aside id="appSidebar" class="app-sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-mark"><i class="bi bi-wallet2"></i></div>
+      <div class="min-w-0">
+        <div class="fw-bold text-white lh-sm">FinGuard</div>
+        <small id="sidebarRoleSubtitle" class="text-secondary">Tài chính cá nhân</small>
+      </div>
+    </div>
+
+    <!-- User Navigation -->
+    <nav id="userSidebarNav" class="sidebar-nav" hidden>
+      <div class="sidebar-section-label">Tài chính cá nhân</div>
+      <button class="sidebar-link active" data-section="userOverview" type="button"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></button>
+      <button class="sidebar-link" data-section="userTransactions" type="button"><i class="bi bi-arrow-left-right"></i><span>Sổ giao dịch</span></button>
+      <button class="sidebar-link" data-section="userInvoices" type="button"><i class="bi bi-receipt-cutoff"></i><span>Đối soát hóa đơn</span></button>
+      <div class="sidebar-section-label mt-2">Hoạch định &amp; ML</div>
+      <button class="sidebar-link" data-section="userWallets" type="button"><i class="bi bi-credit-card-2-front"></i><span>Ví &amp; Chuyển tiền</span></button>
+      <button class="sidebar-link" data-section="userPlanning" type="button"><i class="bi bi-sliders"></i><span>Ngân sách &amp; Kế hoạch</span></button>
+      <button class="sidebar-link" data-section="userForecastMl" type="button"><i class="bi bi-stars"></i><span>Dự báo &amp; ML</span></button>
+    </nav>
+
+    <!-- Admin Navigation -->
+    <nav id="adminSidebarNav" class="sidebar-nav" hidden>
+      <div class="sidebar-section-label">Quản trị hệ thống</div>
+      <button class="sidebar-link active" data-section="adminOverview" type="button"><i class="bi bi-speedometer2"></i><span>Tổng quan hệ thống</span></button>
+      <button class="sidebar-link" data-section="adminUsers" type="button"><i class="bi bi-people"></i><span>Tài khoản &amp; Vai trò</span></button>
+      <button class="sidebar-link" data-section="adminCategories" type="button"><i class="bi bi-tags"></i><span>Danh mục chuẩn</span></button>
+      <button class="sidebar-link" data-section="adminMl" type="button"><i class="bi bi-cpu"></i><span>Mô hình ML &amp; Nhãn</span></button>
+      <button class="sidebar-link" data-section="adminLogs" type="button"><i class="bi bi-journal-text"></i><span>Nhật ký &amp; Lỗi</span></button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <div id="userAvatar" class="user-avatar">U</div>
+        <div class="min-w-0 flex-grow-1">
+          <div id="currentUserName" class="fw-semibold text-white text-truncate small"></div>
+          <div id="currentUserEmail" class="text-secondary text-truncate" style="font-size:.74rem;"></div>
+        </div>
+        <span id="currentUserRole" class="badge text-bg-primary"></span>
+      </div>
+      <div class="d-grid gap-1" style="grid-template-columns:1fr 1fr;">
+        <button id="accountButton" class="btn btn-sm btn-outline-light" type="button" data-bs-toggle="modal" data-bs-target="#accountModal">
+          <i class="bi bi-person-gear me-1"></i>Tài khoản
+        </button>
+        <button id="logoutButton" class="btn btn-sm btn-outline-danger" type="button">
+          <i class="bi bi-box-arrow-right me-1"></i>Thoát
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <header class="app-topbar">
+      <div class="d-flex align-items-center gap-2">
+        <button id="mobileMenuBtn" class="btn btn-outline-secondary btn-sm d-lg-none" type="button" aria-label="Mở menu">
+          <i class="bi bi-list fs-5"></i>
+        </button>
+        <div>
+          <h1 id="topbarTitle" class="h5 fw-bold mb-0">Tổng quan</h1>
+          <div id="topbarSubtitle" class="small text-secondary">Dữ liệu thuộc quyền sở hữu của tài khoản đang đăng nhập</div>
+        </div>
+      </div>
+
+      <!-- User Topbar Controls -->
+      <div id="userTopbarTools" class="d-flex flex-wrap align-items-center gap-2" hidden>
+        <label class="visually-hidden" for="monthFilter">Tháng báo cáo</label>
+        <input type="month" id="monthFilter" class="form-control form-control-sm month-control">
+        <button id="quickAddTxBtn" class="btn btn-primary btn-sm" type="button">
+          <i class="bi bi-plus-lg me-1"></i>Thêm giao dịch
+        </button>
+        <div class="dropdown">
+          <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="bi bi-folder-symlink me-1"></i>Nhập / Xuất
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+            <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#csvModal"><i class="bi bi-filetype-csv me-2"></i>Nhập CSV</button></li>
+            <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#jsonModal"><i class="bi bi-filetype-json me-2"></i>Nhập JSON</button></li>
+            <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#invoiceModal"><i class="bi bi-upc-scan me-2"></i>Tải hóa đơn OCR</button></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a id="exportCsvLink" class="dropdown-item" href="api/export.php?format=csv"><i class="bi bi-download me-2"></i>Xuất CSV (Excel)</a></li>
+            <li><a id="exportJsonLink" class="dropdown-item" href="api/export.php?format=json"><i class="bi bi-code-square me-2"></i>Xuất JSON</a></li>
+            <li><button id="printReport" class="dropdown-item" type="button"><i class="bi bi-printer me-2"></i>In / Xuất PDF</button></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Admin Topbar Controls -->
+      <div id="adminTopbarTools" class="d-flex align-items-center gap-2" hidden>
+        <span class="badge rounded-pill text-bg-light border text-secondary">
+          <i class="bi bi-shield-lock me-1 text-primary"></i>Chế độ ẩn danh (Least Privilege)
+        </span>
+        <button id="refreshAdminBtn" class="btn btn-primary btn-sm" type="button">
+          <i class="bi bi-arrow-clockwise me-1"></i>Làm mới
+        </button>
+      </div>
+    </header>
+
+    <div class="app-content">
+      <div id="errorBox" class="alert alert-danger d-none py-2 small mb-3" role="alert"></div>
+      <div id="successBox" class="alert alert-success d-none py-2 small mb-3" role="status"></div>
+
+      <!-- ================= USER SECTIONS ================= -->
+      <div id="userWorkspace" hidden>
+        <!-- SECTION: OVERVIEW -->
+        <section id="sec-userOverview" class="workspace-section">
+          <div id="insightBox" class="insight-banner mb-3" role="status" aria-live="polite">Đang tải phân tích tài chính...</div>
+
+          <div class="row g-3 mb-4">
+            <div class="col-6 col-xl">
+              <article class="kpi-card">
+                <div class="kpi-head"><span class="kpi-label">Tổng thu kỳ</span><span class="kpi-icon income"><i class="bi bi-arrow-down-left"></i></span></div>
+                <div id="kpiThu" class="kpi-value amount-income">0 đ</div>
+                <div class="kpi-sub">Không gồm chuyển ví</div>
+              </article>
+            </div>
+            <div class="col-6 col-xl">
+              <article class="kpi-card">
+                <div class="kpi-head"><span class="kpi-label">Tổng chi kỳ</span><span class="kpi-icon expense"><i class="bi bi-arrow-up-right"></i></span></div>
+                <div id="kpiChi" class="kpi-value amount-expense">0 đ</div>
+                <div class="kpi-sub">Chi tiêu thực tế trong kỳ</div>
+              </article>
+            </div>
+            <div class="col-6 col-xl">
+              <article class="kpi-card">
+                <div class="kpi-head"><span class="kpi-label">Số dư ròng kỳ</span><span class="kpi-icon balance"><i class="bi bi-bank"></i></span></div>
+                <div id="kpiDu" class="kpi-value">0 đ</div>
+                <div id="kpiWalletBalance" class="kpi-sub">Tổng số dư ví: 0 đ</div>
+              </article>
+            </div>
+            <div class="col-6 col-xl">
+              <article class="kpi-card">
+                <div class="kpi-head"><span class="kpi-label">Tỷ lệ tiết kiệm</span><span class="kpi-icon saving"><i class="bi bi-piggy-bank"></i></span></div>
+                <div id="kpiSave" class="kpi-value">0%</div>
+                <div class="kpi-sub">Số dư ròng / Tổng thu</div>
+              </article>
+            </div>
+            <div class="col-12 col-xl">
+              <article class="kpi-card">
+                <div class="kpi-head"><span class="kpi-label">Dự báo chi tháng sau</span><span class="kpi-icon balance"><i class="bi bi-stars"></i></span></div>
+                <div id="kpiForecast" class="kpi-value">0 đ</div>
+                <div id="kpiForecastConfidence" class="kpi-sub">Mô hình 3 lớp</div>
+              </article>
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-12 col-xl-7">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title">Xu hướng thu, chi &amp; số dư ròng (6 tháng)</h2>
+                  <p class="section-sub mb-3">Theo dõi biến động dòng tiền theo từng tháng</p>
+                  <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+                </div>
+              </article>
+            </div>
+            <div class="col-12 col-xl-5">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title">Cơ cấu chi tiêu theo danh mục</h2>
+                  <p class="section-sub mb-3">Tỷ trọng các khoản chi trong kỳ báo cáo</p>
+                  <div class="chart-wrap"><canvas id="donutChart"></canvas></div>
+                </div>
+              </article>
+            </div>
+            <div class="col-12 col-xl-6">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title">Tiến độ sử dụng ngân sách</h2>
+                  <p class="section-sub mb-3">Xanh &lt; 85%, vàng 85–100%, đỏ &gt; 100%</p>
+                  <div class="chart-wrap chart-wrap-short"><canvas id="budgetChart"></canvas></div>
+                </div>
+              </article>
+            </div>
+            <div class="col-12 col-xl-6">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title">Dòng tiền theo ngày</h2>
+                  <p class="section-sub mb-3">Phân bổ thu và chi từng ngày trong kỳ</p>
+                  <div class="chart-wrap chart-wrap-short"><canvas id="dailyChart"></canvas></div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: TRANSACTIONS -->
+        <section id="sec-userTransactions" class="workspace-section" hidden>
+          <article class="card surface-card mb-3">
+            <div class="card-body">
+              <h2 class="section-title mb-1">Ghi nhận giao dịch mới</h2>
+              <p class="section-sub mb-3">Để trống Danh mục nếu muốn Machine Learning tự phân loại từ mô tả.</p>
+              <form id="addTransactionForm" class="form-panel row g-2 align-items-end">
+                <div class="col-6 col-md-2"><label class="form-label" for="transactionDate">Ngày</label><input id="transactionDate" name="transaction_date" type="date" class="form-control" required></div>
+                <div class="col-6 col-md-2"><label class="form-label" for="transactionType">Loại</label><select id="transactionType" name="transaction_type" class="form-select"><option value="Chi">Chi tiêu</option><option value="Thu">Thu nhập</option></select></div>
+                <div class="col-6 col-md-2"><label class="form-label" for="transactionWallet">Ví</label><select id="transactionWallet" name="wallet_id" class="form-select"></select></div>
+                <div class="col-6 col-md-2"><label class="form-label" for="transactionAmount">Số tiền (đ)</label><input id="transactionAmount" name="amount" type="number" class="form-control" min="1" step="1" placeholder="50000" required></div>
+                <div class="col-6 col-md-2"><label class="form-label" for="transactionCategory">Danh mục</label><input id="transactionCategory" name="category" list="categoryDatalist" class="form-control" maxlength="100" placeholder="Tự động ML"></div>
+                <div class="col-6 col-md-2 d-grid"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Lưu giao dịch</button></div>
+                <div class="col-12"><label class="form-label" for="transactionDescription">Mô tả giao dịch</label><input id="transactionDescription" name="description" class="form-control" maxlength="255" placeholder="Ví dụ: Ăn trưa cơm văn phòng, Đổ xăng xe máy..." required></div>
+              </form>
+              <datalist id="categoryDatalist"></datalist>
+            </div>
+          </article>
+
+          <article class="card surface-card">
+            <div class="card-body">
+              <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
+                <div>
+                  <h2 class="section-title mb-0">Danh sách giao dịch trong kỳ</h2>
+                  <p class="section-sub">Tối đa 500 giao dịch mới nhất khớp bộ lọc.</p>
+                </div>
+                <form id="transactionFilter" class="d-flex flex-wrap gap-2">
+                  <select id="typeFilter" class="form-select form-select-sm" style="width:auto;" aria-label="Loại giao dịch">
+                    <option value="">Tất cả loại</option>
+                    <option value="Thu">Thu nhập</option>
+                    <option value="Chi">Chi tiêu</option>
+                    <option value="Transfer">Chuyển ví</option>
+                  </select>
+                  <input id="searchFilter" class="form-control form-control-sm" style="min-width:210px;" type="search" placeholder="Tìm mô tả, danh mục, ví...">
+                  <button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-search me-1"></i>Lọc</button>
+                </form>
+              </div>
+              <div class="table-responsive">
+                <table class="table align-middle">
+                  <thead><tr><th>Ngày</th><th>Loại</th><th>Mô tả &amp; Danh mục</th><th>Ví</th><th class="text-end">Số tiền</th><th>Đối soát</th><th class="text-end">Thao tác</th></tr></thead>
+                  <tbody id="transactionRows"><tr><td colspan="7" class="text-center text-secondary py-4">Đang tải giao dịch...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- SECTION: INVOICES & OCR -->
+        <section id="sec-userInvoices" class="workspace-section" hidden>
+          <article class="card surface-card">
+            <div class="card-body">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                  <h2 class="section-title mb-0">Hóa đơn OCR &amp; Đối soát giao dịch chi</h2>
+                  <p class="section-sub">Tải ảnh/PDF hóa đơn để trích xuất tự động và khớp với giao dịch tương ứng.</p>
+                </div>
+                <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#invoiceModal">
+                  <i class="bi bi-cloud-upload me-1"></i>Tải hóa đơn mới
+                </button>
+              </div>
+              <div class="table-responsive">
+                <table class="table align-middle">
+                  <thead><tr><th>Nhà cung cấp / Ngày</th><th class="text-end">Tổng tiền</th><th>Điểm gợi ý</th><th>Giao dịch chi tương ứng</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
+                  <tbody id="invoiceRows"><tr><td colspan="6" class="text-center text-secondary py-4">Chưa có hóa đơn.</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- SECTION: WALLETS & TRANSFER -->
+        <section id="sec-userWallets" class="workspace-section" hidden>
+          <div id="walletCardsGrid" class="row g-3 mb-3"></div>
+          <div class="row g-3">
+            <div class="col-12 col-lg-5">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-1">Thêm ví / tài khoản mới</h2>
+                  <p class="section-sub mb-3">Số dư hiện tại tự tính từ số dư đầu + toàn bộ giao dịch.</p>
+                  <form id="walletForm" class="row g-2">
+                    <div class="col-12"><label class="form-label">Tên ví</label><input name="name" class="form-control" placeholder="Ví dụ: MoMo, Techcombank..." maxlength="100" required></div>
+                    <div class="col-6"><label class="form-label">Loại ví</label><select name="wallet_type" class="form-select"><option value="cash">Tiền mặt</option><option value="bank">Ngân hàng</option><option value="ewallet">Ví điện tử</option><option value="other">Khác</option></select></div>
+                    <div class="col-6"><label class="form-label">Số dư đầu kỳ (đ)</label><input name="opening_balance" type="number" min="0" value="0" class="form-control" required></div>
+                    <div class="col-12 d-grid mt-2"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Tạo ví</button></div>
+                  </form>
+                </div>
+              </article>
+            </div>
+            <div class="col-12 col-lg-7">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-1">Chuyển tiền nội bộ giữa 2 ví</h2>
+                  <p class="section-sub mb-3">Giao dịch chuyển ví cập nhật đồng thời 2 ví và không tính vào Tổng Thu/Chi.</p>
+                  <form id="transferForm" class="row g-2">
+                    <div class="col-md-6"><label class="form-label">Ví nguồn</label><select id="transferFrom" name="from_wallet_id" class="form-select" required></select></div>
+                    <div class="col-md-6"><label class="form-label">Ví đích</label><select id="transferTo" name="to_wallet_id" class="form-select" required></select></div>
+                    <div class="col-md-4"><label class="form-label">Số tiền (đ)</label><input name="amount" type="number" min="1" class="form-control" placeholder="500000" required></div>
+                    <div class="col-md-4"><label class="form-label">Ngày chuyển</label><input name="transaction_date" id="transferDate" type="date" class="form-control" required></div>
+                    <div class="col-md-4"><label class="form-label">Ghi chú</label><input name="description" class="form-control" value="Chuyển tiền nội bộ" maxlength="255" required></div>
+                    <div class="col-12 d-grid mt-2"><button class="btn btn-outline-primary" type="submit"><i class="bi bi-arrow-left-right me-1"></i>Thực hiện chuyển tiền</button></div>
+                  </form>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: PLANNING (BUDGETS, RECURRING, GOALS, CATEGORIES, TAGS) -->
+        <section id="sec-userPlanning" class="workspace-section" hidden>
+          <div class="row g-3">
+            <div class="col-12 col-lg-6">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-2">Ngân sách tháng</h2>
+                  <form id="budgetForm" class="row g-2 mb-3">
+                    <div class="col-4"><select id="budgetCategory" name="category_id" class="form-select form-select-sm" required></select></div>
+                    <div class="col-3"><input id="budgetMonth" name="month_year" type="month" class="form-control form-control-sm" required></div>
+                    <div class="col-3"><input name="limit_amount" type="number" min="0" class="form-control form-control-sm" placeholder="Hạn mức (đ)" required></div>
+                    <div class="col-2 d-grid"><button class="btn btn-primary btn-sm" type="submit">Lưu</button></div>
+                  </form>
+                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Tháng</th><th>Danh mục</th><th class="text-end">Hạn mức</th><th></th></tr></thead><tbody id="budgetRows"></tbody></table></div>
+                </div>
+              </article>
+            </div>
+
+            <div class="col-12 col-lg-6">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-2">Khoản chi định kỳ</h2>
+                  <form id="recurringForm" class="row g-2 mb-3">
+                    <div class="col-4"><input name="name" class="form-control form-control-sm" placeholder="Tên khoản" maxlength="120" required></div>
+                    <div class="col-4"><select id="recurringCategory" name="category_id" class="form-select form-select-sm"></select></div>
+                    <div class="col-4"><input name="amount" type="number" min="1" class="form-control form-control-sm" placeholder="Số tiền (đ)" required></div>
+                    <div class="col-4"><select name="frequency" class="form-select form-select-sm"><option value="monthly">Hàng tháng</option><option value="weekly">Hàng tuần</option><option value="quarterly">Hàng quý</option><option value="yearly">Hàng năm</option></select></div>
+                    <div class="col-5"><input name="next_run_date" id="recurringDate" type="date" class="form-control form-control-sm" required></div>
+                    <div class="col-3 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm</button></div>
+                  </form>
+                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Khoản</th><th>Chu kỳ</th><th>Kỳ tới</th><th class="text-end">Số tiền</th><th></th></tr></thead><tbody id="recurringRows"></tbody></table></div>
+                </div>
+              </article>
+            </div>
+
+            <div class="col-12 col-lg-6">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-2">Mục tiêu tiết kiệm</h2>
+                  <form id="goalForm" class="row g-2 mb-3">
+                    <div class="col-4"><input name="name" class="form-control form-control-sm" placeholder="Tên mục tiêu" maxlength="120" required></div>
+                    <div class="col-3"><input name="target_amount" type="number" min="1" class="form-control form-control-sm" placeholder="Mục tiêu (đ)" required></div>
+                    <div class="col-3"><input name="saved_amount" type="number" min="0" value="0" class="form-control form-control-sm" placeholder="Đã có (đ)" required></div>
+                    <div class="col-2 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm</button></div>
+                  </form>
+                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Mục tiêu</th><th>Tiến độ</th><th class="text-end">Đã đạt / Mục tiêu</th><th>Trạng thái</th><th></th></tr></thead><tbody id="goalRows"></tbody></table></div>
+                </div>
+              </article>
+            </div>
+
+            <div class="col-12 col-lg-6">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-2">Danh mục thu chi &amp; Thẻ (Tags)</h2>
+                  <form id="userCategoryForm" class="row g-2 mb-3">
+                    <div class="col-6"><input name="name" class="form-control form-control-sm" placeholder="Thêm danh mục cá nhân" maxlength="100" required></div>
+                    <div class="col-3"><select name="category_type" class="form-select form-select-sm"><option value="Chi">Chi</option><option value="Thu">Thu</option><option value="Chung">Chung</option></select></div>
+                    <div class="col-3 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm</button></div>
+                  </form>
+                  <div class="table-responsive mb-3" style="max-height:210px;overflow-y:auto;">
+                    <table class="table table-sm align-middle"><thead><tr><th>Danh mục</th><th>Loại</th><th>Phạm vi</th><th></th></tr></thead><tbody id="userCategoryRows"></tbody></table>
+                  </div>
+                  <hr class="my-2">
+                  <form id="tagForm" class="row g-2 mb-2">
+                    <div class="col-8"><input name="name" class="form-control form-control-sm" placeholder="Thêm tag mới (vd: cuối tuần)" maxlength="80" required></div>
+                    <div class="col-4 d-grid"><button class="btn btn-outline-primary btn-sm" type="submit">Thêm tag</button></div>
+                  </form>
+                  <div id="tagList" class="d-flex flex-wrap gap-2"></div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: FORECAST & ML -->
+        <section id="sec-userForecastMl" class="workspace-section" hidden>
+          <div class="row g-3 mb-3">
+            <div class="col-6 col-xl-3"><div class="kpi-card"><div class="kpi-label">Đã chi kỳ này</div><div id="fcAlreadySpent" class="kpi-value">0 đ</div></div></div>
+            <div class="col-6 col-xl-3"><div class="kpi-card"><div class="kpi-label">Dự kiến còn lại</div><div id="fcRemaining" class="kpi-value">0 đ</div></div></div>
+            <div class="col-6 col-xl-3"><div class="kpi-card"><div class="kpi-label">Ước tính cuối kỳ</div><div id="fcEstimated" class="kpi-value">0 đ</div><div id="fcStatusBadge" class="kpi-sub">—</div></div></div>
+            <div class="col-6 col-xl-3"><div class="kpi-card"><div class="kpi-label">Dự báo tháng tới (3 lớp)</div><div id="fcNextTotal" class="kpi-value text-primary">0 đ</div><div id="fcNextRange" class="kpi-sub">—</div></div></div>
+          </div>
+
+          <article class="card surface-card mb-3">
+            <div class="card-body">
+              <h2 class="section-title mb-1">Chi tiết dự báo 3 lớp (Cố định / Biến đổi / Mùa vụ)</h2>
+              <div id="olsComparison" class="small text-secondary mb-2"></div>
+              <div id="forecastLimitations" class="alert alert-warning py-2 small d-none mb-2"></div>
+              <div class="table-responsive">
+                <table class="table align-middle">
+                  <thead><tr><th>Khoản / Danh mục</th><th>Lớp</th><th>Ngày dự kiến</th><th class="text-end">Dự báo</th><th>Khoảng tin cậy</th><th>Chênh lệch</th><th>Căn cứ</th></tr></thead>
+                  <tbody id="forecastRows"></tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+
+          <div class="row g-3">
+            <div class="col-12 col-xl-5">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-1">Mô phỏng giảm chi (What-if)</h2>
+                  <p class="section-sub mb-3">Thử giảm chi một danh mục để ước tính số tiền tiết kiệm được.</p>
+                  <form id="simulationForm" class="row g-2">
+                    <div class="col-12"><label class="form-label">Danh mục</label><select id="simulationCategory" name="category" class="form-select" required></select></div>
+                    <div class="col-6"><label class="form-label">Phạm vi</label><select name="scope" class="form-select"><option value="next_month">Tháng tới</option><option value="this_month">Còn lại tháng này</option></select></div>
+                    <div class="col-6"><label class="form-label">Mức giảm (%)</label><input name="reduce_percent" type="number" min="0" max="100" value="20" class="form-control" required></div>
+                    <div class="col-12 d-grid mt-2"><button class="btn btn-primary" type="submit"><i class="bi bi-calculator me-1"></i>Chạy mô phỏng</button></div>
+                  </form>
+                  <div id="simulationResult" class="mt-3 small"></div>
+                </div>
+              </article>
+            </div>
+            <div class="col-12 col-xl-7">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-1">Cảnh báo chi tiêu bất thường</h2>
+                  <p class="section-sub mb-3">Phản hồi Đúng/Sai giúp đo lường Precision thực tế và ẩn cảnh báo sai.</p>
+                  <div class="table-responsive">
+                    <table class="table align-middle">
+                      <thead><tr><th>Giao dịch</th><th class="text-end">Số tiền</th><th>Độ tin cậy</th><th>Lý do</th><th>Phản hồi</th></tr></thead>
+                      <tbody id="anomalyRows"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================= ADMIN SECTIONS ================= -->
+      <div id="adminWorkspace" hidden>
+        <!-- ADMIN: OVERVIEW -->
+        <section id="sec-adminOverview" class="workspace-section">
+          <div class="row g-3 mb-4">
+            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Tổng tài khoản</div><div id="adminKpiUsers" class="kpi-value">0</div></div></div>
+            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Đang hoạt động</div><div id="adminKpiActive" class="kpi-value amount-income">0</div></div></div>
+            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Giao dịch 30 ngày</div><div id="adminKpiTx30d" class="kpi-value">0</div></div></div>
+            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Cảnh báo chờ duyệt</div><div id="adminKpiAnom" class="kpi-value text-warning">0</div></div></div>
+            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Lỗi nhập liệu 30d</div><div id="adminKpiErrors" class="kpi-value amount-expense">0</div></div></div>
+            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Nhãn ML chuẩn</div><div id="adminKpiLabels" class="kpi-value text-primary">0</div></div></div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-12 col-lg-6">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-1">Chi tiêu toàn hệ thống (Ẩn danh theo danh mục chuẩn)</h2>
+                  <p class="section-sub mb-3">Danh mục cá nhân riêng của người dùng được gộp ẩn danh.</p>
+                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Danh mục</th><th class="text-end">Số giao dịch</th><th class="text-end">Tổng giá trị</th></tr></thead><tbody id="adminCategoryTotalsRows"></tbody></table></div>
+                </div>
+              </article>
+            </div>
+            <div class="col-12 col-lg-6">
+              <article class="card surface-card h-100">
+                <div class="card-body">
+                  <h2 class="section-title mb-1">Phiên bản mô hình Machine Learning</h2>
+                  <p class="section-sub mb-3">Chỉ số đánh giá thực tế từ lần chạy gần nhất.</p>
+                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Mô hình</th><th>Phiên bản</th><th>Trạng thái</th><th>Chỉ số</th></tr></thead><tbody id="adminModelRows"></tbody></table></div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ADMIN: USERS -->
+        <section id="sec-adminUsers" class="workspace-section" hidden>
+          <article class="card surface-card mb-3">
+            <div class="card-body">
+              <h2 class="section-title mb-2">Tạo tài khoản mới</h2>
+              <form id="adminCreateUserForm" class="form-panel row g-2">
+                <div class="col-md-3"><input name="full_name" class="form-control form-control-sm" placeholder="Họ tên" minlength="2" maxlength="120" required></div>
+                <div class="col-md-3"><input name="email" type="email" class="form-control form-control-sm" placeholder="Email" required></div>
+                <div class="col-md-2"><input name="password" type="password" class="form-control form-control-sm" placeholder="Mật khẩu (>=8)" minlength="8" required></div>
+                <div class="col-md-2"><select name="role" class="form-select form-select-sm"><option value="user">user</option><option value="admin">admin</option></select></div>
+                <div class="col-md-2 d-grid"><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-person-plus me-1"></i>Tạo</button></div>
+              </form>
+            </div>
+          </article>
+          <article class="card surface-card">
+            <div class="card-body">
+              <h2 class="section-title mb-2">Danh sách tài khoản</h2>
+              <div class="table-responsive"><table class="table align-middle"><thead><tr><th>ID</th><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Đăng nhập cuối</th><th class="text-end">Thao tác</th></tr></thead><tbody id="adminUsersRows"></tbody></table></div>
+            </div>
+          </article>
+        </section>
+
+        <!-- ADMIN: CATEGORIES -->
+        <section id="sec-adminCategories" class="workspace-section" hidden>
+          <article class="card surface-card">
+            <div class="card-body">
+              <h2 class="section-title mb-2">Quản lý danh mục chuẩn toàn hệ thống</h2>
+              <form id="adminCategoryForm" class="form-panel row g-2 mb-3">
+                <input type="hidden" name="category_id" id="adminCatId">
+                <div class="col-md-5"><input name="name" id="adminCatName" class="form-control form-control-sm" placeholder="Tên danh mục chuẩn" maxlength="100" required></div>
+                <div class="col-md-3"><select name="category_type" id="adminCatType" class="form-select form-select-sm"><option value="Chi">Chi</option><option value="Thu">Thu</option><option value="Chung">Chung</option></select></div>
+                <div class="col-md-4 d-flex gap-2">
+                  <button class="btn btn-primary btn-sm" type="submit">Lưu danh mục</button>
+                  <button id="adminCatReset" class="btn btn-outline-secondary btn-sm" type="button">Hủy sửa</button>
+                </div>
+              </form>
+              <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>ID</th><th>Tên danh mục</th><th>Loại</th><th class="text-end">Thao tác</th></tr></thead><tbody id="adminCategoriesRows"></tbody></table></div>
+            </div>
+          </article>
+        </section>
+
+        <!-- ADMIN: ML & LABELS -->
+        <section id="sec-adminMl" class="workspace-section" hidden>
+          <article class="card surface-card mb-3">
+            <div class="card-body">
+              <h2 class="section-title mb-1">Đánh giá &amp; Huấn luyện lại mô hình ML (dữ liệu thực tế)</h2>
+              <p class="section-sub mb-3">Thực thi Python đánh giá kiểm thử chéo / backtest thực tế trên dữ liệu ẩn danh.</p>
+              <div class="d-flex flex-wrap gap-2 mb-3">
+                <button class="btn btn-outline-primary btn-sm admin-retrain-btn" data-model="category" type="button"><i class="bi bi-tags me-1"></i>Đánh giá Phân loại (5-fold CV)</button>
+                <button class="btn btn-outline-primary btn-sm admin-retrain-btn" data-model="forecast" type="button"><i class="bi bi-graph-up me-1"></i>Đánh giá Dự báo (OLS Backtest)</button>
+                <button class="btn btn-outline-primary btn-sm admin-retrain-btn" data-model="anomaly" type="button"><i class="bi bi-exclamation-diamond me-1"></i>Đánh giá Bất thường (Precision)</button>
+              </div>
+              <div id="adminRetrainCard" class="metric-box d-none"></div>
+            </div>
+          </article>
+
+          <article class="card surface-card">
+            <div class="card-body">
+              <h2 class="section-title mb-2">Nhãn huấn luyện chuẩn (không chứa mô tả cá nhân)</h2>
+              <form id="adminLabelForm" class="form-panel row g-2 mb-3">
+                <div class="col-md-6"><input name="description" class="form-control form-control-sm" placeholder="Mô tả mẫu chuẩn (vd: Cước điện nước hàng tháng)" maxlength="255" required></div>
+                <div class="col-md-4"><select id="adminLabelCategory" name="category_id" class="form-select form-select-sm" required></select></div>
+                <div class="col-md-2 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm nhãn</button></div>
+              </form>
+              <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>ID</th><th>Mô tả mẫu</th><th>Danh mục chuẩn</th><th>Nguồn</th><th class="text-end">Thao tác</th></tr></thead><tbody id="adminLabelsRows"></tbody></table></div>
+            </div>
+          </article>
+        </section>
+
+        <!-- ADMIN: LOGS -->
+        <section id="sec-adminLogs" class="workspace-section" hidden>
+          <article class="card surface-card mb-3">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="section-title mb-0">Nhật ký lỗi hệ thống</h2>
+                <select id="adminLogSeverity" class="form-select form-select-sm" style="width:auto;">
+                  <option value="">Tất cả mức độ</option>
+                  <option value="critical">critical</option>
+                  <option value="error">error</option>
+                  <option value="warning">warning</option>
+                  <option value="info">info</option>
+                </select>
+              </div>
+              <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Thời gian</th><th>Mức độ</th><th>Nguồn</th><th>Thông điệp</th></tr></thead><tbody id="adminErrorLogsRows"></tbody></table></div>
+            </div>
+          </article>
+          <article class="card surface-card">
+            <div class="card-body">
+              <h2 class="section-title mb-2">Nhật ký kiểm toán (Audit Logs)</h2>
+              <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Thời gian</th><th>Người dùng</th><th>Hành động</th><th>Đối tượng</th><th>IP</th><th>Chi tiết</th></tr></thead><tbody id="adminAuditLogsRows"></tbody></table></div>
+            </div>
+          </article>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== MODALS ==================== -->
+<div class="modal fade" id="accountModal" tabindex="-1" aria-labelledby="accountModalTitle" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title fs-5" id="accountModalTitle">Tài khoản &amp; Bảo mật</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+    <div class="modal-body">
+      <form id="profileForm" class="mb-4">
+        <h3 class="h6 fw-bold">Cập nhật họ tên</h3>
+        <div class="input-group">
+          <input id="profileFullName" name="full_name" class="form-control" minlength="2" maxlength="120" required>
+          <button class="btn btn-primary" type="submit">Lưu</button>
+        </div>
+      </form>
+      <form id="changePasswordForm">
+        <h3 class="h6 fw-bold">Đổi mật khẩu</h3>
+        <input name="current_password" type="password" class="form-control mb-2" placeholder="Mật khẩu hiện tại" required>
+        <input name="new_password" type="password" class="form-control mb-2" placeholder="Mật khẩu mới (tối thiểu 8 ký tự)" minlength="8" maxlength="128" required>
+        <button class="btn btn-outline-primary w-100" type="submit">Cập nhật mật khẩu</button>
+      </form>
+      <div id="accountResult" class="small mt-3" role="status"></div>
+    </div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="editTransactionModal" tabindex="-1" aria-labelledby="editTxTitle" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <form id="editTransactionForm">
+      <div class="modal-header"><h2 class="modal-title fs-5" id="editTxTitle">Chỉnh sửa giao dịch</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+      <div class="modal-body row g-2">
+        <input type="hidden" id="editTxId" name="transaction_id">
+        <div class="col-6"><label class="form-label" for="editTxDate">Ngày</label><input id="editTxDate" name="transaction_date" type="date" class="form-control" required></div>
+        <div class="col-6"><label class="form-label" for="editTxType">Loại</label><select id="editTxType" name="transaction_type" class="form-select"><option value="Chi">Chi</option><option value="Thu">Thu</option></select></div>
+        <div class="col-6"><label class="form-label" for="editTxWallet">Ví</label><select id="editTxWallet" name="wallet_id" class="form-select"></select></div>
+        <div class="col-6"><label class="form-label" for="editTxAmount">Số tiền (đ)</label><input id="editTxAmount" name="amount" type="number" min="1" step="1" class="form-control" required></div>
+        <div class="col-12"><label class="form-label" for="editTxCategory">Danh mục</label><input id="editTxCategory" name="category" list="categoryDatalist" class="form-control" maxlength="100"></div>
+        <div class="col-12"><label class="form-label" for="editTxDesc">Mô tả</label><input id="editTxDesc" name="description" class="form-control" maxlength="255" required></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button class="btn btn-primary" type="submit">Lưu thay đổi</button></div>
+    </form>
+  </div></div>
+</div>
+
+<div class="modal fade" id="csvModal" tabindex="-1" aria-labelledby="csvModalTitle" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <form id="csvForm">
+      <div class="modal-header"><h2 class="modal-title fs-5" id="csvModalTitle">Nhập giao dịch từ CSV</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+      <div class="modal-body">
+        <p class="small text-secondary">CSV cần có các cột ngày, loại, số tiền, mô tả; danh mục là tùy chọn. Hệ thống tự phân loại ML và loại bỏ giao dịch trùng.</p>
+        <label for="csvFile" class="form-label">Chọn file CSV (tối đa 10 MB)</label>
+        <input id="csvFile" name="file" class="form-control" type="file" accept=".csv,text/csv" required>
+        <div id="csvResult" class="small mt-3" role="status"></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button><button class="btn btn-primary" type="submit">Làm sạch &amp; Nhập</button></div>
+    </form>
+  </div></div>
+</div>
+
+<div class="modal fade" id="invoiceModal" tabindex="-1" aria-labelledby="invoiceModalTitle" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <form id="invoiceForm">
+      <div class="modal-header"><h2 class="modal-title fs-5" id="invoiceModalTitle">Tải hóa đơn để OCR &amp; Đối soát</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+      <div class="modal-body">
+        <p class="small text-secondary">Hỗ trợ JPG, PNG, WEBP hoặc PDF (tối đa 12 MB). OCR yêu cầu Tesseract + gói tiếng Việt.</p>
+        <label for="invoiceFile" class="form-label">Chọn hóa đơn</label>
+        <input id="invoiceFile" name="file" class="form-control" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required>
+        <div id="invoiceResult" class="small mt-3" role="status"></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button><button class="btn btn-primary" type="submit">Tải &amp; Đối soát</button></div>
+    </form>
+  </div></div>
+</div>
+
+<div class="modal fade" id="jsonModal" tabindex="-1" aria-labelledby="jsonModalTitle" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <form id="jsonForm">
+      <div class="modal-header"><h2 class="modal-title fs-5" id="jsonModalTitle">Nhập giao dịch từ JSON</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+      <div class="modal-body">
+        <p class="small text-secondary">Mảng JSON gồm transaction_date, transaction_type, amount, description và category tùy chọn.</p>
+        <input id="jsonFile" name="file" class="form-control" type="file" accept=".json,application/json" required>
+        <div id="jsonResult" class="small mt-3" role="status"></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button><button class="btn btn-primary" type="submit">Nhập JSON</button></div>
+    </form>
+  </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+</body>
+</html>
