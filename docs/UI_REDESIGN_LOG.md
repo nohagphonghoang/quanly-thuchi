@@ -14,8 +14,8 @@
 | **GĐ 1** | Font local (`Inter` + `Be Vietnam Pro`), vendor offline, Design Tokens, Typography & bỏ gradient/hiệu ứng thừa | ✅ Hoàn tất | `cb445b8` |
 | **GĐ 2** | 6 nhóm Breakpoints (`320–1440+`), Container Queries cho `.app-main`, KPI/Topbar/`month-control`, safe-area & xoay ngang | ✅ Hoàn tất | `a62e0a5` |
 | **GĐ 3** | Sidebar Drawer hoàn chỉnh (`Escape`, focus trap, khóa scroll, resize, `aria-*`), touch target ≥ 44px, A11y Auth tabs & contrast | ✅ Hoàn tất | `a62e0a5` |
-| **GĐ 4** | Chuẩn hóa Form (label Admin & Account modal, bỏ `col-*` cứng & inline style, input states) + 5 Modal tối ưu mobile & upload preview | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
-| **GĐ 5** | Bảng dữ liệu Mobile (sticky header, dạng card/ưu tiên cột cho 4 bảng nhiều cột, chống tràn text) | ⬜ Chưa làm | — |
+| **GĐ 4** | Chuẩn hóa Form (label Admin & Account modal, bỏ `col-*` cứng & inline style, input states) + 5 Modal tối ưu mobile & upload preview | ✅ Hoàn tất | `c936992` |
+| **GĐ 5** | Bảng dữ liệu Mobile (sticky header, dạng card/ưu tiên cột cho 4 bảng nhiều cột, chống tràn text) | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
 | **GĐ 6** | Chuẩn hóa Loading/Skeleton, Empty state, Error/Warning/Info hierarchy + đồng bộ màu Chart.js từ CSS tokens | ⬜ Chưa làm | — |
 | **GĐ 7** | Kiểm thử toàn diện `320px–1440px+` (6 trang User + 5 trang Admin + 5 Modal + offline font) & Merge `ui-redesign` → `main` | ⬜ Chưa làm | — |
 
@@ -121,3 +121,19 @@
   - Xóa 3 dòng `.style.*` cứng (`barWrap.style.height`, `btn.style.fontSize`, `roleSelect.style.width`) → thay bằng CSS class (chỉ giữ `bar.style.width` cho thanh tiến độ dữ liệu động) và thêm `aria-label` cho select vai trò.
   - Bổ sung `initUploadDropzones()` & `renderUploadPreview()` hỗ trợ kéo-thả file, hiển thị tên/dung lượng/ảnh thumbnail (cho hóa đơn OCR) và nút `Bỏ chọn`.
   - Nâng cấp `submitUpload()` tự khóa nút + hiển thị trạng thái đang xử lý + đổi màu kết quả thành công/lỗi rõ ràng.
+
+### Giai đoạn 5 — Tối ưu Bảng dữ liệu (Sticky Header, Sticky Action & Mobile Card) (2026-12-24)
+
+**File đã chỉnh sửa:**
+- `index.html`:
+  - Nâng cấp toàn bộ 15 bảng dữ liệu (đặc biệt 4 bảng nhiều cột: *Sổ giao dịch, Tài khoản, Nhật ký kiểm toán, Dự báo ML* cùng *Hóa đơn OCR, Cảnh báo bất thường, Nhật ký lỗi, Ngân sách, Định kỳ, Mục tiêu, Danh mục, Nhãn ML*) với `.table-shell`, `.table-mobile-cards`, `.table-sticky-actions`.
+  - Khai báo ưu tiên cột `data-priority="primary|low|actions"` và chống tràn text dài `data-wrap="true"` ngay trên `<th>`.
+- `assets/css/style.css`:
+  - Thiết lập `.table-shell` cuộn mượt có **Sticky `<thead>`** (`position: sticky; top: 0`).
+  - Thiết lập **Sticky cột Thao tác bên phải** (`.table-sticky-actions`) ở `>= 768px` khi bảng cuộn ngang.
+  - Bổ sung `.cell-wrap` (`max-width: 280px; overflow-wrap: anywhere`) để JSON/chi tiết/lý do/mô tả dài không làm giãn vỡ chiều ngang bảng.
+- `assets/css/responsive.css`:
+  - Ở `<= 767.98px`: tự chuyển toàn bộ `.table-mobile-cards` thành **danh sách thẻ (Card)** có nhãn cột tự động `td::before { content: attr(data-label); }`, nhấn mạnh cột ưu tiên (`.cell-primary`), xếp cột nội dung dài (`.cell-wrap`) theo chiều dọc dễ đọc, tách thanh nút thao tác (`.cell-actions`) rõ ràng ở đáy thẻ (và ẩn ô thao tác rỗng).
+  - Ở `320–375px`: nút thao tác trong thẻ chuyển full-width cao ≥ `44px` đạt chuẩn chạm.
+- `assets/js/dashboard.js`:
+  - Thêm hàm dùng chung `applyResponsiveTableLabels(tbody)` tự đồng bộ `data-label`, `cell-primary`, `cell-low`, `cell-actions`, `cell-wrap` và `table-empty-row` từ `<thead>` cho toàn bộ 15 bảng mỗi khi render dữ liệu.

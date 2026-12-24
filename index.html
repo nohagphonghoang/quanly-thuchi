@@ -338,10 +338,10 @@
                   <button class="btn btn-outline-primary btn-sm filter-submit-btn" type="submit"><i class="bi bi-search me-1"></i>Lọc giao dịch</button>
                 </form>
               </div>
-              <div class="table-responsive">
-                <table class="table align-middle">
-                  <thead><tr><th>Ngày</th><th>Loại</th><th>Mô tả &amp; Danh mục</th><th>Ví</th><th class="text-end">Số tiền</th><th>Đối soát</th><th class="text-end">Thao tác</th></tr></thead>
-                  <tbody id="transactionRows"><tr><td colspan="7" class="text-center text-secondary py-4">Đang tải giao dịch...</td></tr></tbody>
+              <div class="table-responsive table-shell">
+                <table class="table align-middle table-mobile-cards table-sticky-actions">
+                  <thead><tr><th>Ngày</th><th>Loại</th><th data-priority="primary">Mô tả &amp; Danh mục</th><th>Ví</th><th class="text-end" data-priority="primary">Số tiền</th><th>Đối soát</th><th class="text-end" data-priority="actions">Thao tác</th></tr></thead>
+                  <tbody id="transactionRows"><tr class="table-empty-row"><td colspan="7" class="text-center text-secondary py-4">Đang tải giao dịch...</td></tr></tbody>
                 </table>
               </div>
             </div>
@@ -361,10 +361,10 @@
                   <i class="bi bi-cloud-upload me-1"></i>Tải hóa đơn mới
                 </button>
               </div>
-              <div class="table-responsive">
-                <table class="table align-middle">
-                  <thead><tr><th>Nhà cung cấp / Ngày</th><th class="text-end">Tổng tiền</th><th>Điểm gợi ý</th><th>Giao dịch chi tương ứng</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
-                  <tbody id="invoiceRows"><tr><td colspan="6" class="text-center text-secondary py-4">Chưa có hóa đơn.</td></tr></tbody>
+              <div class="table-responsive table-shell">
+                <table class="table align-middle table-mobile-cards table-sticky-actions">
+                  <thead><tr><th data-priority="primary">Nhà cung cấp / Ngày</th><th class="text-end" data-priority="primary">Tổng tiền</th><th>Điểm gợi ý</th><th data-wrap="true">Giao dịch chi tương ứng</th><th>Trạng thái</th><th class="text-end" data-priority="actions">Thao tác</th></tr></thead>
+                  <tbody id="invoiceRows"><tr class="table-empty-row"><td colspan="6" class="text-center text-secondary py-4">Chưa có hóa đơn.</td></tr></tbody>
                 </table>
               </div>
             </div>
@@ -432,7 +432,7 @@
                       <button class="btn btn-primary btn-sm w-100" type="submit">Lưu ngân sách</button>
                     </div>
                   </form>
-                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Tháng</th><th>Danh mục</th><th class="text-end">Hạn mức</th><th></th></tr></thead><tbody id="budgetRows"></tbody></table></div>
+                  <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th>Tháng</th><th data-priority="primary">Danh mục</th><th class="text-end" data-priority="primary">Hạn mức</th><th data-priority="actions">Thao tác</th></tr></thead><tbody id="budgetRows"></tbody></table></div>
                 </div>
               </article>
             </div>
@@ -466,7 +466,7 @@
                       <button class="btn btn-primary btn-sm w-100" type="submit">Thêm định kỳ</button>
                     </div>
                   </form>
-                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Khoản</th><th>Chu kỳ</th><th>Kỳ tới</th><th class="text-end">Số tiền</th><th></th></tr></thead><tbody id="recurringRows"></tbody></table></div>
+                  <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th data-priority="primary">Khoản</th><th>Chu kỳ</th><th>Kỳ tới</th><th class="text-end" data-priority="primary">Số tiền</th><th data-priority="actions">Thao tác</th></tr></thead><tbody id="recurringRows"></tbody></table></div>
                 </div>
               </article>
             </div>
@@ -492,7 +492,7 @@
                       <button class="btn btn-primary btn-sm w-100" type="submit">Thêm mục tiêu</button>
                     </div>
                   </form>
-                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Mục tiêu</th><th>Tiến độ</th><th class="text-end">Đã đạt / Mục tiêu</th><th>Trạng thái</th><th></th></tr></thead><tbody id="goalRows"></tbody></table></div>
+                  <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th data-priority="primary">Mục tiêu</th><th>Tiến độ</th><th class="text-end" data-priority="primary">Đã đạt / Mục tiêu</th><th>Trạng thái</th><th data-priority="actions">Thao tác</th></tr></thead><tbody id="goalRows"></tbody></table></div>
                 </div>
               </article>
             </div>
@@ -514,8 +514,8 @@
                       <button class="btn btn-primary btn-sm w-100" type="submit">Thêm danh mục</button>
                     </div>
                   </form>
-                  <div class="table-responsive table-scroll-compact mb-3">
-                    <table class="table table-sm align-middle"><thead><tr><th>Danh mục</th><th>Loại</th><th>Phạm vi</th><th></th></tr></thead><tbody id="userCategoryRows"></tbody></table>
+                  <div class="table-responsive table-shell table-scroll-compact mb-3">
+                    <table class="table table-sm align-middle table-mobile-cards"><thead><tr><th data-priority="primary">Danh mục</th><th>Loại</th><th>Phạm vi</th><th data-priority="actions">Thao tác</th></tr></thead><tbody id="userCategoryRows"></tbody></table>
                   </div>
                   <hr class="my-3">
                   <form id="tagForm" class="form-panel planning-form planning-form-tag mb-2">
@@ -548,9 +548,9 @@
               <h2 class="section-title mb-1">Chi tiết dự báo 3 lớp (Cố định / Biến đổi / Mùa vụ)</h2>
               <div id="olsComparison" class="small text-secondary mb-2"></div>
               <div id="forecastLimitations" class="alert alert-warning py-2 small d-none mb-2"></div>
-              <div class="table-responsive">
-                <table class="table align-middle">
-                  <thead><tr><th>Khoản / Danh mục</th><th>Lớp</th><th>Ngày dự kiến</th><th class="text-end">Dự báo</th><th>Khoảng tin cậy</th><th>Chênh lệch</th><th>Căn cứ</th></tr></thead>
+              <div class="table-responsive table-shell">
+                <table class="table align-middle table-mobile-cards">
+                  <thead><tr><th data-priority="primary">Khoản / Danh mục</th><th>Lớp</th><th>Ngày dự kiến</th><th class="text-end" data-priority="primary">Dự báo</th><th data-wrap="true">Khoảng tin cậy</th><th>Chênh lệch</th><th data-wrap="true" data-priority="low">Căn cứ</th></tr></thead>
                   <tbody id="forecastRows"></tbody>
                 </table>
               </div>
@@ -578,9 +578,9 @@
                 <div class="card-body">
                   <h2 class="section-title mb-1">Cảnh báo chi tiêu bất thường</h2>
                   <p class="section-sub mb-3">Phản hồi Đúng/Sai giúp đo lường Precision thực tế và ẩn cảnh báo sai.</p>
-                  <div class="table-responsive">
-                    <table class="table align-middle">
-                      <thead><tr><th>Giao dịch</th><th class="text-end">Số tiền</th><th>Độ tin cậy</th><th>Lý do</th><th>Phản hồi</th></tr></thead>
+                  <div class="table-responsive table-shell table-shell-compact">
+                    <table class="table align-middle table-mobile-cards table-sticky-actions">
+                      <thead><tr><th data-priority="primary" data-wrap="true">Giao dịch</th><th class="text-end" data-priority="primary">Số tiền</th><th>Độ tin cậy</th><th data-wrap="true">Lý do</th><th data-priority="actions">Phản hồi</th></tr></thead>
                       <tbody id="anomalyRows"></tbody>
                     </table>
                   </div>
@@ -610,7 +610,7 @@
                 <div class="card-body">
                   <h2 class="section-title mb-1">Chi tiêu toàn hệ thống (Ẩn danh theo danh mục chuẩn)</h2>
                   <p class="section-sub mb-3">Danh mục cá nhân riêng của người dùng được gộp ẩn danh.</p>
-                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Danh mục</th><th class="text-end">Số giao dịch</th><th class="text-end">Tổng giá trị</th></tr></thead><tbody id="adminCategoryTotalsRows"></tbody></table></div>
+                  <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th data-priority="primary">Danh mục</th><th class="text-end">Số giao dịch</th><th class="text-end" data-priority="primary">Tổng giá trị</th></tr></thead><tbody id="adminCategoryTotalsRows"></tbody></table></div>
                 </div>
               </article>
             </div>
@@ -619,7 +619,7 @@
                 <div class="card-body">
                   <h2 class="section-title mb-1">Phiên bản mô hình Machine Learning</h2>
                   <p class="section-sub mb-3">Chỉ số đánh giá thực tế từ lần chạy gần nhất.</p>
-                  <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Mô hình</th><th>Phiên bản</th><th>Trạng thái</th><th>Chỉ số</th></tr></thead><tbody id="adminModelRows"></tbody></table></div>
+                  <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th data-priority="primary">Mô hình</th><th>Phiên bản</th><th>Trạng thái</th><th data-wrap="true">Chỉ số</th></tr></thead><tbody id="adminModelRows"></tbody></table></div>
                 </div>
               </article>
             </div>
@@ -643,7 +643,7 @@
           <article class="card surface-card">
             <div class="card-body">
               <h2 class="section-title mb-2">Danh sách tài khoản</h2>
-              <div class="table-responsive"><table class="table align-middle"><thead><tr><th>ID</th><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Đăng nhập cuối</th><th class="text-end">Thao tác</th></tr></thead><tbody id="adminUsersRows"></tbody></table></div>
+              <div class="table-responsive table-shell"><table class="table align-middle table-mobile-cards table-sticky-actions"><thead><tr><th data-priority="low">ID</th><th data-priority="primary">Họ tên</th><th data-wrap="true">Email</th><th>Vai trò</th><th>Trạng thái</th><th data-priority="low">Đăng nhập cuối</th><th class="text-end" data-priority="actions">Thao tác</th></tr></thead><tbody id="adminUsersRows"></tbody></table></div>
             </div>
           </article>
         </section>
@@ -662,7 +662,7 @@
                   <button id="adminCatReset" class="btn btn-outline-secondary btn-sm" type="button">Hủy sửa</button>
                 </div>
               </form>
-              <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>ID</th><th>Tên danh mục</th><th>Loại</th><th class="text-end">Thao tác</th></tr></thead><tbody id="adminCategoriesRows"></tbody></table></div>
+              <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards table-sticky-actions"><thead><tr><th data-priority="low">ID</th><th data-priority="primary">Tên danh mục</th><th>Loại</th><th class="text-end" data-priority="actions">Thao tác</th></tr></thead><tbody id="adminCategoriesRows"></tbody></table></div>
             </div>
           </article>
         </section>
@@ -690,7 +690,7 @@
                 <div class="col-12 col-sm-6 col-md-4"><label class="form-label" for="adminLabelCategory">Danh mục chuẩn</label><select id="adminLabelCategory" name="category_id" class="form-select form-select-sm" required></select></div>
                 <div class="col-12 col-sm-6 col-md-2 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm nhãn</button></div>
               </form>
-              <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>ID</th><th>Mô tả mẫu</th><th>Danh mục chuẩn</th><th>Nguồn</th><th class="text-end">Thao tác</th></tr></thead><tbody id="adminLabelsRows"></tbody></table></div>
+              <div class="table-responsive table-shell"><table class="table table-sm align-middle table-mobile-cards table-sticky-actions"><thead><tr><th data-priority="low">ID</th><th data-priority="primary" data-wrap="true">Mô tả mẫu</th><th>Danh mục chuẩn</th><th data-priority="low">Nguồn</th><th class="text-end" data-priority="actions">Thao tác</th></tr></thead><tbody id="adminLabelsRows"></tbody></table></div>
             </div>
           </article>
         </section>
@@ -709,13 +709,13 @@
                   <option value="info">info</option>
                 </select>
               </div>
-              <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Thời gian</th><th>Mức độ</th><th>Nguồn</th><th>Thông điệp</th></tr></thead><tbody id="adminErrorLogsRows"></tbody></table></div>
+              <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th>Thời gian</th><th>Mức độ</th><th>Nguồn</th><th data-priority="primary" data-wrap="true">Thông điệp</th></tr></thead><tbody id="adminErrorLogsRows"></tbody></table></div>
             </div>
           </article>
           <article class="card surface-card">
             <div class="card-body">
               <h2 class="section-title mb-2">Nhật ký kiểm toán (Audit Logs)</h2>
-              <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Thời gian</th><th>Người dùng</th><th>Hành động</th><th>Đối tượng</th><th>IP</th><th>Chi tiết</th></tr></thead><tbody id="adminAuditLogsRows"></tbody></table></div>
+              <div class="table-responsive table-shell"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th>Thời gian</th><th data-wrap="true">Người dùng</th><th data-priority="primary">Hành động</th><th>Đối tượng</th><th data-priority="low">IP</th><th data-wrap="true" data-priority="low">Chi tiết</th></tr></thead><tbody id="adminAuditLogsRows"></tbody></table></div>
             </div>
           </article>
         </section>

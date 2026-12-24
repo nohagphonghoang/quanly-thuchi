@@ -94,6 +94,35 @@ function clearElement(id) {
   if (el) el.replaceChildren();
 }
 
+function applyResponsiveTableLabels(tbody) {
+  if (!tbody) return;
+  const table = tbody.closest('table');
+  if (!table) return;
+  const headers = Array.from(table.querySelectorAll('thead th')).map((th) => ({
+    label: th.textContent.trim(),
+    priority: th.dataset.priority || '',
+    wrap: th.dataset.wrap === 'true',
+  }));
+  if (!headers.length) return;
+
+  Array.from(tbody.rows).forEach((row) => {
+    if (row.cells.length === 1 && row.cells[0].colSpan > 1) {
+      row.classList.add('table-empty-row');
+      return;
+    }
+    row.classList.remove('table-empty-row');
+    Array.from(row.cells).forEach((cell, idx) => {
+      const meta = headers[idx];
+      if (!meta) return;
+      cell.dataset.label = meta.label;
+      if (meta.priority === 'primary') cell.classList.add('cell-primary');
+      if (meta.priority === 'low') cell.classList.add('cell-low');
+      if (meta.priority === 'actions') cell.classList.add('cell-actions');
+      if (meta.wrap) cell.classList.add('cell-wrap');
+    });
+  });
+}
+
 const DESKTOP_SIDEBAR_MQ = window.matchMedia('(min-width: 1024px)');
 let lastFocusedBeforeDrawer = null;
 
@@ -448,6 +477,7 @@ async function loadForecast() {
     cell.colSpan = 7;
     cell.className = 'text-center text-secondary py-4';
     cell.textContent = 'Chưa có đủ dữ liệu lịch sử hoặc khoản định kỳ để lập bảng dự báo tháng tới.';
+    applyResponsiveTableLabels(body);
     return;
   }
   data.next_month.items.forEach((item) => {
@@ -467,6 +497,7 @@ async function loadForecast() {
     row.insertCell().textContent = item.difference_vs_previous === null ? '—' : formatVnd(item.difference_vs_previous);
     row.insertCell().textContent = item.basis;
   });
+  applyResponsiveTableLabels(body);
 }
 
 async function loadAnomalies() {
@@ -479,6 +510,7 @@ async function loadAnomalies() {
     cell.colSpan = 5;
     cell.className = 'text-center text-secondary py-4';
     cell.textContent = 'Chưa có cảnh báo giao dịch bất thường.';
+    applyResponsiveTableLabels(body);
     return;
   }
   payload.alerts.forEach((alert) => {
@@ -507,6 +539,7 @@ async function loadAnomalies() {
       feedback.append(statusBadge(alert.feedback));
     }
   });
+  applyResponsiveTableLabels(body);
 }
 
 async function sendAnomalyFeedback(alertId, feedback) {
@@ -595,6 +628,7 @@ async function loadTransactions() {
       actionCell.append(delBtn);
     });
   }
+  applyResponsiveTableLabels(body);
   renderReconciliation(payload.invoices, payload.reconcile_candidates);
 }
 
@@ -633,6 +667,7 @@ function renderReconciliation(invoices, candidates) {
     cell.colSpan = 6;
     cell.className = 'text-center text-secondary py-4';
     cell.textContent = 'Chưa có hóa đơn được tải lên.';
+    applyResponsiveTableLabels(body);
     return;
   }
   invoices.forEach((invoice) => {
@@ -688,6 +723,7 @@ function renderReconciliation(invoices, candidates) {
       actCell.append(unmatchBtn);
     }
   });
+  applyResponsiveTableLabels(body);
 }
 
 async function reconcileInvoice(invoiceId, transactionId) {
@@ -857,6 +893,7 @@ async function loadPlanningResources() {
       act.append(del);
     }
   });
+  applyResponsiveTableLabels(catBody);
 
   const budgetBody = document.getElementById('budgetRows');
   budgetBody.replaceChildren();
@@ -876,6 +913,7 @@ async function loadPlanningResources() {
     del.addEventListener('click', () => deletePlanningItem('budgets', b.budget_id, 'Xóa hạn mức ngân sách này?'));
     act.append(del);
   });
+  applyResponsiveTableLabels(budgetBody);
 
   const freqLabels = { weekly: 'Hàng tuần', monthly: 'Hàng tháng', quarterly: 'Hàng quý', yearly: 'Hàng năm' };
   const recBody = document.getElementById('recurringRows');
@@ -897,6 +935,7 @@ async function loadPlanningResources() {
     del.addEventListener('click', () => deletePlanningItem('recurring', r.rule_id, `Xóa khoản định kỳ "${r.name}"?`));
     act.append(del);
   });
+  applyResponsiveTableLabels(recBody);
 
   const goalBody = document.getElementById('goalRows');
   goalBody.replaceChildren();
@@ -928,6 +967,7 @@ async function loadPlanningResources() {
     del.addEventListener('click', () => deletePlanningItem('goals', g.goal_id, `Xóa mục tiêu "${g.name}"?`));
     act.append(del);
   });
+  applyResponsiveTableLabels(goalBody);
 
   const tagList = document.getElementById('tagList');
   tagList.replaceChildren();
@@ -1152,6 +1192,7 @@ async function loadAdminSummary() {
     tot.className = 'text-end fw-semibold';
     tot.textContent = formatVnd(rowData.total);
   });
+  applyResponsiveTableLabels(catBody);
 
   const modelBody = document.getElementById('adminModelRows');
   modelBody.replaceChildren();
@@ -1164,6 +1205,7 @@ async function loadAdminSummary() {
     met.className = 'small';
     met.textContent = typeof m.metrics === 'string' ? m.metrics : JSON.stringify(m.metrics);
   });
+  applyResponsiveTableLabels(modelBody);
 }
 
 async function loadAdminUsers() {
@@ -1212,6 +1254,7 @@ async function loadAdminUsers() {
     delBtn.addEventListener('click', () => deleteAdminUser(u.user_id, u.email));
     act.append(toggleBtn, delBtn);
   });
+  applyResponsiveTableLabels(body);
 }
 
 async function updateAdminUser(userId, role, isActive) {
@@ -1291,6 +1334,7 @@ async function loadAdminCategories() {
     });
     act.append(editBtn, delBtn);
   });
+  applyResponsiveTableLabels(body);
 }
 
 async function loadAdminLabels() {
@@ -1324,6 +1368,7 @@ async function loadAdminLabels() {
     });
     act.append(delBtn);
   });
+  applyResponsiveTableLabels(body);
 }
 
 async function loadAdminLogs() {
@@ -1348,6 +1393,7 @@ async function loadAdminLogs() {
       row.insertCell().textContent = e.message;
     });
   }
+  applyResponsiveTableLabels(errBody);
 
   const auditBody = document.getElementById('adminAuditLogsRows');
   auditBody.replaceChildren();
@@ -1362,6 +1408,7 @@ async function loadAdminLogs() {
     det.className = 'small text-secondary';
     det.textContent = typeof a.details === 'string' ? a.details : JSON.stringify(a.details || {});
   });
+  applyResponsiveTableLabels(auditBody);
 }
 
 async function retrainModel(modelType) {
