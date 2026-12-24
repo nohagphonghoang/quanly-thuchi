@@ -45,7 +45,7 @@ if (!move_uploaded_file($upload['tmp_name'], $storedPath)) {
 
 try {
     try {
-        $invoice = run_python_script('ocr_reconcile.py', [$storedPath]);
+        $invoice = run_python_script('ocr_reconcile.py', [$storedPath], null, 45);
     } catch (RuntimeException $exception) {
         if (is_file($storedPath)) {
             unlink($storedPath);

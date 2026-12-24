@@ -2,6 +2,7 @@ import json
 import math
 import re
 import sys
+import unicodedata
 from collections import Counter, defaultdict
 from typing import Any
 
@@ -12,9 +13,25 @@ STOP_WORDS = {
 }
 
 
+def strip_accents(value: str) -> str:
+    replaced = value.replace("đ", "d").replace("Đ", "D")
+    normalized = unicodedata.normalize("NFKD", replaced)
+    return "".join(char for char in normalized if not unicodedata.combining(char))
+
+
 def tokenize(value: str) -> list[str]:
-    tokens = re.findall(r"[^\W_]+", value.casefold(), flags=re.UNICODE)
-    return [token for token in tokens if token not in STOP_WORDS and len(token) > 1]
+    raw_tokens = re.findall(r"[^\W_]+", value.casefold(), flags=re.UNICODE)
+    result: list[str] = []
+    for token in raw_tokens:
+        if len(token) <= 1:
+            continue
+        ascii_token = strip_accents(token)
+        if token in STOP_WORDS or ascii_token in STOP_WORDS:
+            continue
+        result.append(token)
+        if ascii_token != token and len(ascii_token) > 1:
+            result.append(ascii_token)
+    return result
 
 
 def _build_nb_model(history: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -220,33 +237,53 @@ def detect_anomalies(
 
 
 def evaluate_category_model(samples: list[dict[str, Any]]) -> dict[str, Any]:
-    clean = [
+    raw_clean = [
         {"description": str(row.get("description", "")).strip(), "category": str(row.get("category", "")).strip()}
         for row in samples
         if str(row.get("description", "")).strip() and str(row.get("category", "")).strip()
     ]
+    seen_pairs: set[tuple[str, str]] = set()
+    clean: list[dict[str, str]] = []
+    for row in raw_clean:
+        key = (strip_accents(row["description"].casefold()), row["category"])
+        if key in seen_pairs:
+            continue
+        seen_pairs.add(key)
+        clean.append(row)
+
     n = len(clean)
     classes = sorted({row["category"] for row in clean})
     if n < 6 or len(classes) < 2:
         return {
             "algorithm": "multinomial_naive_bayes",
             "status": "insufficient_data",
+            "raw_sample_count": len(raw_clean),
             "sample_count": n,
             "class_count": len(classes),
             "accuracy": None,
             "macro_f1": None,
-            "limitation": "Cần tối thiểu 6 mẫu thuộc ít nhất 2 danh mục để đánh giá kiểm thử chéo.",
+            "limitation": "Cần tối thiểu 6 mẫu duy nhất thuộc ít nhất 2 danh mục để đánh giá kiểm thử chéo.",
         }
 
     folds = min(5, n)
+    fold_buckets: list[list[dict[str, str]]] = [[] for _ in range(folds)]
+    by_class: defaultdict[str, list[dict[str, str]]] = defaultdict(list)
+    for row in clean:
+        by_class[row["category"]].append(row)
+    cursor = 0
+    for cls in classes:
+        for row in by_class[cls]:
+            fold_buckets[cursor % folds].append(row)
+            cursor += 1
+
     tp: Counter[str] = Counter()
     fp: Counter[str] = Counter()
     fn: Counter[str] = Counter()
     correct = 0
 
     for fold in range(folds):
-        test_set = [row for idx, row in enumerate(clean) if idx % folds == fold]
-        train_set = [row for idx, row in enumerate(clean) if idx % folds != fold]
+        test_set = fold_buckets[fold]
+        train_set = [item for idx, bucket in enumerate(fold_buckets) if idx != fold for item in bucket]
         model = _build_nb_model(train_set)
         for item in test_set:
             pred = _predict_nb(item["description"], model)["category"]
@@ -271,12 +308,13 @@ def evaluate_category_model(samples: list[dict[str, Any]]) -> dict[str, Any]:
         "algorithm": "multinomial_naive_bayes",
         "status": "evaluated",
         "folds": folds,
+        "raw_sample_count": len(raw_clean),
         "sample_count": n,
         "class_count": len(classes),
         "accuracy": accuracy,
         "macro_f1": macro_f1,
         "limitation": (
-            "Số mẫu nhỏ (< 30); chỉ số đánh giá có thể biến động khi có thêm dữ liệu."
+            "Số mẫu duy nhất nhỏ (< 30); chỉ số đánh giá có thể biến động khi có thêm dữ liệu."
             if n < 30 else ""
         ),
     }

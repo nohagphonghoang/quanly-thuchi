@@ -293,11 +293,24 @@ if ($method === 'POST') {
         if (!$categoryId) {
             json_response(['error' => 'Mã danh mục không hợp lệ.'], 400);
         }
-        $stmt = $pdo->prepare('DELETE FROM categories WHERE category_id = ? AND user_id IS NULL');
-        $stmt->execute([$categoryId]);
-        if ($stmt->rowCount() === 0) {
+        $existsStmt = $pdo->prepare('SELECT 1 FROM categories WHERE category_id = ? AND user_id IS NULL');
+        $existsStmt->execute([$categoryId]);
+        if (!$existsStmt->fetchColumn()) {
             json_response(['error' => 'Không tìm thấy danh mục chuẩn.'], 404);
         }
+        $txUseStmt = $pdo->prepare('SELECT COUNT(*) FROM transactions WHERE category_id = ?');
+        $txUseStmt->execute([$categoryId]);
+        $txUseCount = (int)$txUseStmt->fetchColumn();
+        $budgetUseStmt = $pdo->prepare('SELECT COUNT(*) FROM budgets WHERE category_id = ?');
+        $budgetUseStmt->execute([$categoryId]);
+        $budgetUseCount = (int)$budgetUseStmt->fetchColumn();
+        if ($txUseCount > 0 || $budgetUseCount > 0) {
+            json_response([
+                'error' => "Không thể xóa danh mục chuẩn đang được sử dụng ({$txUseCount} giao dịch, {$budgetUseCount} ngân sách). Hãy đổi tên nếu cần điều chỉnh.",
+            ], 409);
+        }
+        $stmt = $pdo->prepare('DELETE FROM categories WHERE category_id = ? AND user_id IS NULL');
+        $stmt->execute([$categoryId]);
         audit_log($pdo, (int)$user['id'], 'delete_category', 'category', (string)$categoryId);
         json_response(['success' => true]);
     }

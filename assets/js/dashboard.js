@@ -45,7 +45,11 @@ const appState = {
   csrfToken: '',
   wallets: [],
   categories: [],
+  tags: [],
   activeSection: '',
+  lastDashboardData: null,
+  lastChartCompact: window.innerWidth <= 480,
+  editingResource: null,
 };
 
 const SECTION_META = {
@@ -120,6 +124,94 @@ function renderStructuredAlert(box, message = '', type = 'info', dismissible = f
   }
 }
 
+function showToast(message, type = 'info') {
+  const stack = document.getElementById('appToastStack');
+  if (!stack || !message) return;
+  const variant = ALERT_META[type] ? type : 'info';
+  while (stack.children.length >= 3) {
+    stack.firstElementChild.remove();
+  }
+  const toast = document.createElement('div');
+  toast.className = `app-toast app-toast-${variant}`;
+  toast.setAttribute('role', variant === 'danger' ? 'alert' : 'status');
+
+  const icon = document.createElement('i');
+  icon.className = `bi ${ALERT_META[variant].icon} mt-1 flex-shrink-0`;
+  icon.setAttribute('aria-hidden', 'true');
+
+  const body = document.createElement('div');
+  body.className = 'app-toast-body';
+  body.textContent = message;
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'app-toast-close';
+  closeBtn.setAttribute('aria-label', 'Đóng thông báo');
+  closeBtn.innerHTML = '<i class="bi bi-x-lg" aria-hidden="true"></i>';
+
+  let timer = null;
+  const removeToast = () => {
+    if (timer) clearTimeout(timer);
+    toast.remove();
+  };
+  closeBtn.addEventListener('click', removeToast);
+
+  toast.append(icon, body, closeBtn);
+  stack.append(toast);
+  timer = setTimeout(removeToast, variant === 'danger' || variant === 'warning' ? 7000 : 4500);
+}
+
+function confirmAction(message, options = {}) {
+  const {
+    title = 'Xác nhận thao tác',
+    confirmLabel = 'Xác nhận',
+    confirmVariant = 'danger',
+  } = options;
+  const modalEl = document.getElementById('confirmModal');
+  if (!modalEl || typeof bootstrap === 'undefined') {
+    return Promise.resolve(window.confirm(message));
+  }
+  document.getElementById('confirmModalTitle').textContent = title;
+  document.getElementById('confirmModalBody').textContent = message;
+  const okBtn = document.getElementById('confirmModalOkBtn');
+  okBtn.textContent = confirmLabel;
+  okBtn.className = `btn btn-${confirmVariant}`;
+
+  return new Promise((resolve) => {
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    let settled = false;
+    const onConfirm = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      modal.hide();
+      resolve(true);
+    };
+    const onHidden = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(false);
+    };
+    const cleanup = () => {
+      okBtn.removeEventListener('click', onConfirm);
+      modalEl.removeEventListener('hidden.bs.modal', onHidden);
+    };
+    okBtn.addEventListener('click', onConfirm);
+    modalEl.addEventListener('hidden.bs.modal', onHidden);
+    modal.show();
+  });
+}
+
+async function withButtonLoading(btn, loadingText, taskFn) {
+  setButtonLoading(btn, true, loadingText);
+  try {
+    return await taskFn();
+  } finally {
+    setButtonLoading(btn, false);
+  }
+}
+
 function setAuthAlert(message = '', type = 'danger') {
   renderStructuredAlert(document.getElementById('authAlert'), message, type, false);
 }
@@ -127,13 +219,19 @@ function setAuthAlert(message = '', type = 'danger') {
 function setError(message = '') {
   const box = document.getElementById('errorBox');
   renderStructuredAlert(box, message, 'danger', true);
-  if (message) renderStructuredAlert(document.getElementById('successBox'), '', 'success', false);
+  if (message) {
+    renderStructuredAlert(document.getElementById('successBox'), '', 'success', false);
+    showToast(message, 'danger');
+  }
 }
 
 function setSuccess(message = '') {
   const box = document.getElementById('successBox');
   renderStructuredAlert(box, message, 'success', true);
-  if (message) renderStructuredAlert(document.getElementById('errorBox'), '', 'danger', false);
+  if (message) {
+    renderStructuredAlert(document.getElementById('errorBox'), '', 'danger', false);
+    showToast(message, 'success');
+  }
 }
 
 function setButtonLoading(btn, isLoading, loadingText = 'Đang xử lý...') {
@@ -418,6 +516,8 @@ function resetUiToLogin(message = '', type = 'info') {
   appState.csrfToken = '';
   appState.wallets = [];
   appState.categories = [];
+  appState.tags = [];
+  appState.lastDashboardData = null;
   destroyCharts();
   [
     'transactionRows', 'invoiceRows', 'forecastRows', 'anomalyRows',
@@ -483,6 +583,7 @@ function renderCharts(data) {
   destroyCharts();
   const theme = getChartTheme();
   const isCompactViewport = window.innerWidth <= 480;
+  appState.lastChartCompact = isCompactViewport;
   const tickFontSize = isCompactViewport ? 10 : 12;
   const legendFontSize = isCompactViewport ? 11 : 12;
   const formatAxisVnd = (value) => (isCompactViewport ? formatCompactVnd(value) : formatVnd(value));
@@ -632,6 +733,7 @@ function renderInsights(insights) {
 async function loadDashboard() {
   const month = document.getElementById('monthFilter').value;
   const data = await requestJson(`api/dashboard_stats.php?month=${encodeURIComponent(month)}`);
+  appState.lastDashboardData = data;
   document.getElementById('kpiThu').textContent = formatVnd(data.kpi.total_income);
   document.getElementById('kpiChi').textContent = formatVnd(data.kpi.total_expense);
   document.getElementById('kpiDu').textContent = formatVnd(data.kpi.net_balance);
@@ -756,9 +858,11 @@ async function sendAnomalyFeedback(alertId, feedback) {
 async function loadTransactions() {
   const month = document.getElementById('monthFilter').value;
   const type = document.getElementById('typeFilter').value;
+  const tagId = document.getElementById('tagFilter') ? document.getElementById('tagFilter').value : '';
   const query = document.getElementById('searchFilter').value.trim();
   const params = new URLSearchParams({ month });
   if (type) params.set('type', type);
+  if (tagId) params.set('tag_id', tagId);
   if (query) params.set('q', query);
 
   const payload = await requestJson(`api/transactions.php?${params.toString()}`);
@@ -782,7 +886,7 @@ async function loadTransactions() {
       desc.className = 'fw-semibold';
       desc.textContent = tx.description;
       const cat = document.createElement('small');
-      cat.className = 'text-secondary';
+      cat.className = 'text-secondary d-block';
       if (tx.transaction_type === 'Transfer') {
         cat.textContent = `${tx.wallet_name || '?'} → ${tx.counter_wallet_name || '?'}`;
       } else {
@@ -794,6 +898,17 @@ async function loadTransactions() {
         cat.title = tx.category_explanation || '';
       }
       descCell.append(desc, cat);
+      if (Array.isArray(tx.tags) && tx.tags.length) {
+        const tagWrap = document.createElement('div');
+        tagWrap.className = 'tx-tag-list';
+        tx.tags.forEach((tg) => {
+          const chip = document.createElement('span');
+          chip.className = 'tx-tag-badge';
+          chip.textContent = `#${tg.name}`;
+          tagWrap.append(chip);
+        });
+        descCell.append(tagWrap);
+      }
 
       row.insertCell().textContent = tx.wallet_name || '—';
 
@@ -801,7 +916,15 @@ async function loadTransactions() {
       amount.className = `text-end ${tx.transaction_type === 'Thu' ? 'amount-income' : (tx.transaction_type === 'Transfer' ? 'amount-transfer' : 'amount-expense')}`;
       amount.textContent = `${tx.transaction_type === 'Thu' ? '+' : (tx.transaction_type === 'Chi' ? '-' : '')}${formatVnd(tx.amount)}`;
 
-      row.insertCell().append(statusBadge(tx.reconcile_status));
+      const reconcileCell = row.insertCell();
+      if (tx.transaction_type === 'Chi') {
+        reconcileCell.append(statusBadge(tx.reconcile_status));
+      } else {
+        const na = document.createElement('span');
+        na.className = 'text-secondary small';
+        na.textContent = '—';
+        reconcileCell.append(na);
+      }
 
       const actionCell = row.insertCell();
       actionCell.className = 'text-end text-nowrap';
@@ -833,11 +956,17 @@ function openEditTransactionModal(tx) {
   document.getElementById('editTxAmount').value = tx.amount;
   document.getElementById('editTxCategory').value = tx.category_name || '';
   document.getElementById('editTxDesc').value = tx.description;
+  const selectedIds = Array.isArray(tx.tags) ? tx.tags.map((t) => Number(t.tag_id)) : [];
+  renderTagPicker('editTxTagsContainer', selectedIds);
   bootstrap.Modal.getOrCreateInstance(document.getElementById('editTransactionModal')).show();
 }
 
 async function deleteTransaction(transactionId) {
-  if (!window.confirm('Bạn có chắc muốn xóa giao dịch này?')) return;
+  const ok = await confirmAction('Bạn có chắc muốn xóa giao dịch này?', {
+    title: 'Xóa giao dịch',
+    confirmLabel: 'Xóa giao dịch',
+  });
+  if (!ok) return;
   try {
     await requestJson('api/transactions.php', {
       method: 'DELETE',
@@ -875,33 +1004,65 @@ function renderReconciliation(invoices, candidates) {
     row.insertCell().textContent = `${(Number(invoice.similarity_score) * 100).toFixed(1)}%`;
 
     const selCell = row.insertCell();
-    const select = document.createElement('select');
-    select.className = 'form-select form-select-sm';
-    const emptyOpt = document.createElement('option');
-    emptyOpt.value = '';
-    emptyOpt.textContent = 'Chọn giao dịch chi...';
-    select.append(emptyOpt);
-    candidates.forEach((c) => {
-      const opt = document.createElement('option');
-      opt.value = c.transaction_id;
-      opt.textContent = `${c.transaction_date} · ${formatVnd(c.amount)} · ${c.description}`;
-      if (String(c.transaction_id) === String(invoice.matched_tx_id)) opt.selected = true;
-      select.append(opt);
-    });
-    selCell.append(select);
+    let select = null;
+    if (invoice.status === 'Matched' && invoice.matched_tx_id !== null) {
+      const matchedBox = document.createElement('div');
+      matchedBox.className = 'matched-tx-summary';
+      matchedBox.textContent = invoice.matched_tx_description
+        ? `${invoice.matched_tx_date} · ${formatVnd(invoice.matched_tx_amount)} · ${invoice.matched_tx_description}`
+        : `Đã khớp giao dịch #${invoice.matched_tx_id}`;
+      selCell.append(matchedBox);
+    } else {
+      select = document.createElement('select');
+      select.className = 'form-select form-select-sm';
+      select.setAttribute('aria-label', `Chọn giao dịch khớp cho hóa đơn ${invoice.vendor_name}`);
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = 'Chọn giao dịch chi...';
+      select.append(emptyOpt);
+      let hasMatchedInCandidates = false;
+      candidates.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.transaction_id;
+        opt.textContent = `${c.transaction_date} · ${formatVnd(c.amount)} · ${c.description}`;
+        if (String(c.transaction_id) === String(invoice.matched_tx_id)) {
+          opt.selected = true;
+          hasMatchedInCandidates = true;
+        }
+        select.append(opt);
+      });
+      if (invoice.matched_tx_id !== null && !hasMatchedInCandidates && invoice.matched_tx_description) {
+        const currentOpt = document.createElement('option');
+        currentOpt.value = invoice.matched_tx_id;
+        currentOpt.textContent = `${invoice.matched_tx_date} · ${formatVnd(invoice.matched_tx_amount)} · ${invoice.matched_tx_description}`;
+        currentOpt.selected = true;
+        select.append(currentOpt);
+      }
+      selCell.append(select);
+    }
     row.insertCell().append(statusBadge(invoice.status));
 
     const actCell = row.insertCell();
     actCell.className = 'text-end text-nowrap';
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'btn btn-sm btn-primary';
-    saveBtn.textContent = 'Xác nhận';
-    saveBtn.disabled = invoice.status === 'Matched' || candidates.length === 0;
-    saveBtn.addEventListener('click', () => {
-      if (select.value) reconcileInvoice(invoice.invoice_id, Number(select.value));
-    });
-    actCell.append(saveBtn);
+    const viewLink = document.createElement('a');
+    viewLink.className = 'btn btn-sm btn-outline-secondary me-1';
+    viewLink.href = `api/invoice_file.php?id=${encodeURIComponent(invoice.invoice_id)}`;
+    viewLink.target = '_blank';
+    viewLink.rel = 'noopener noreferrer';
+    viewLink.textContent = 'Xem';
+    actCell.append(viewLink);
+
+    if (invoice.status !== 'Matched' && select) {
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'btn btn-sm btn-primary';
+      saveBtn.textContent = 'Xác nhận';
+      saveBtn.disabled = candidates.length === 0 && invoice.matched_tx_id === null;
+      saveBtn.addEventListener('click', () => {
+        if (select.value) reconcileInvoice(invoice.invoice_id, Number(select.value));
+      });
+      actCell.append(saveBtn);
+    }
     if (invoice.matched_tx_id !== null) {
       const unmatchBtn = document.createElement('button');
       unmatchBtn.type = 'button';
@@ -930,6 +1091,7 @@ async function reconcileInvoice(invoiceId, transactionId) {
 
 function populateWalletSelects(wallets) {
   appState.wallets = wallets;
+  const activeWallets = wallets.filter((w) => Number(w.is_active) !== 0);
   const targets = [
     { id: 'transactionWallet', includeEmpty: false },
     { id: 'editTxWallet', includeEmpty: true },
@@ -947,7 +1109,7 @@ function populateWalletSelects(wallets) {
       opt.textContent = '— Mặc định —';
       select.append(opt);
     }
-    wallets.forEach((w) => {
+    activeWallets.forEach((w) => {
       const opt = document.createElement('option');
       opt.value = w.wallet_id;
       opt.textContent = `${w.name} (${formatVnd(w.current_balance)})`;
@@ -955,10 +1117,64 @@ function populateWalletSelects(wallets) {
     });
     if (prev && [...select.options].some((o) => o.value === prev)) {
       select.value = prev;
-    } else if (id === 'transferTo' && wallets.length > 1) {
-      select.value = String(wallets[1].wallet_id);
+    } else if (id === 'transferTo' && activeWallets.length > 1) {
+      select.value = String(activeWallets[1].wallet_id);
     }
   });
+}
+
+function populateTagSelect(tags) {
+  const select = document.getElementById('tagFilter');
+  if (!select) return;
+  const prev = select.value;
+  select.replaceChildren();
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = 'Tất cả thẻ';
+  select.append(allOpt);
+  tags.forEach((t) => {
+    const opt = document.createElement('option');
+    opt.value = t.tag_id;
+    opt.textContent = `#${t.name}`;
+    select.append(opt);
+  });
+  if (prev && [...select.options].some((o) => o.value === prev)) {
+    select.value = prev;
+  }
+}
+
+function renderTagPicker(containerId, selectedIds = []) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const selectedSet = new Set(selectedIds.map((id) => Number(id)));
+  container.replaceChildren();
+  if (!appState.tags.length) {
+    const hint = document.createElement('span');
+    hint.className = 'small text-secondary';
+    hint.textContent = 'Chưa có thẻ nào — bạn có thể tạo thẻ ở mục Ngân sách & Kế hoạch.';
+    container.append(hint);
+    return;
+  }
+  appState.tags.forEach((tag) => {
+    const label = document.createElement('label');
+    label.className = 'tag-picker-item';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.value = String(tag.tag_id);
+    cb.checked = selectedSet.has(Number(tag.tag_id));
+    const text = document.createElement('span');
+    text.textContent = `#${tag.name}`;
+    label.append(cb, text);
+    container.append(label);
+  });
+}
+
+function getSelectedTagIds(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return [];
+  return Array.from(container.querySelectorAll('input[type="checkbox"]:checked'))
+    .map((input) => Number(input.value))
+    .filter((id) => Number.isInteger(id) && id > 0);
 }
 
 function populateCategorySelects(categories) {
@@ -1011,6 +1227,9 @@ async function loadPlanningResources() {
 
   populateWalletSelects(walletsRes.wallets);
   populateCategorySelects(catsRes.categories);
+  appState.tags = tagsRes.tags || [];
+  populateTagSelect(appState.tags);
+  renderTagPicker('addTxTagsContainer', getSelectedTagIds('addTxTagsContainer'));
 
   const walletTypeMeta = {
     cash: { label: 'Tiền mặt', icon: 'bi-cash-stack' },
@@ -1027,10 +1246,11 @@ async function loadPlanningResources() {
     walletGrid.append(emptyCol);
   }
   walletsRes.wallets.forEach((w) => {
+    const isArchived = Number(w.is_active) === 0;
     const col = document.createElement('div');
     col.className = 'col-12 col-sm-6 col-xl-4';
     const card = document.createElement('div');
-    card.className = `wallet-card ${w.wallet_type || 'other'} h-100`;
+    card.className = `wallet-card ${w.wallet_type || 'other'}${isArchived ? ' is-archived' : ''} h-100`;
 
     const top = document.createElement('div');
     top.className = 'd-flex justify-content-between align-items-start gap-2';
@@ -1039,17 +1259,36 @@ async function loadPlanningResources() {
     title.className = 'fw-bold';
     title.textContent = w.name;
     const typeSub = document.createElement('small');
-    typeSub.className = 'text-secondary';
+    typeSub.className = 'text-secondary d-block';
     const meta = walletTypeMeta[w.wallet_type] || walletTypeMeta.other;
-    typeSub.textContent = meta.label;
+    typeSub.textContent = isArchived ? `${meta.label} • Đã lưu trữ` : meta.label;
     titleWrap.append(title, typeSub);
 
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'btn btn-sm btn-outline-danger';
-    delBtn.textContent = 'Xóa';
-    delBtn.addEventListener('click', () => deletePlanningItem('wallets', w.wallet_id, `Xóa ví "${w.name}"?`));
-    top.append(titleWrap, delBtn);
+    const btnGroup = document.createElement('div');
+    btnGroup.className = 'd-flex gap-1 flex-shrink-0';
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-sm btn-outline-primary';
+    editBtn.textContent = 'Sửa';
+    editBtn.addEventListener('click', () => openEditResourceModal('wallets', w));
+    btnGroup.append(editBtn);
+
+    if (isArchived) {
+      const restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'btn btn-sm btn-outline-success';
+      restoreBtn.textContent = 'Khôi phục';
+      restoreBtn.addEventListener('click', () => restoreWallet(w));
+      btnGroup.append(restoreBtn);
+    } else {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-sm btn-outline-danger';
+      delBtn.textContent = 'Xóa';
+      delBtn.addEventListener('click', () => deletePlanningItem('wallets', w.wallet_id, `Xóa hoặc lưu trữ ví "${w.name}"? (Ví đã có giao dịch sẽ được chuyển sang trạng thái lưu trữ để bảo toàn lịch sử.)`));
+      btnGroup.append(delBtn);
+    }
+    top.append(titleWrap, btnGroup);
 
     const balWrap = document.createElement('div');
     const bal = document.createElement('div');
@@ -1080,14 +1319,19 @@ async function loadPlanningResources() {
       badge.textContent = Number(c.is_custom) ? 'Cá nhân' : 'Chuẩn';
       scope.append(badge);
       const act = row.insertCell();
-      act.className = 'text-end';
+      act.className = 'text-end text-nowrap';
       if (Number(c.is_custom)) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'btn btn-sm btn-outline-primary me-1';
+        edit.textContent = 'Sửa';
+        edit.addEventListener('click', () => openEditResourceModal('categories', c));
         const del = document.createElement('button');
         del.type = 'button';
         del.className = 'btn btn-sm btn-outline-danger';
         del.textContent = 'Xóa';
         del.addEventListener('click', () => deletePlanningItem('categories', c.category_id, `Xóa danh mục "${c.name}"?`));
-        act.append(del);
+        act.append(edit, del);
       }
     });
     applyResponsiveTableLabels(catBody);
@@ -1106,13 +1350,18 @@ async function loadPlanningResources() {
       lim.className = 'text-end fw-semibold';
       lim.textContent = formatVnd(b.limit_amount);
       const act = row.insertCell();
-      act.className = 'text-end';
+      act.className = 'text-end text-nowrap';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'btn btn-sm btn-outline-primary me-1';
+      edit.textContent = 'Sửa';
+      edit.addEventListener('click', () => openEditResourceModal('budgets', b));
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'btn btn-sm btn-outline-danger';
       del.textContent = 'Xóa';
       del.addEventListener('click', () => deletePlanningItem('budgets', b.budget_id, 'Xóa hạn mức ngân sách này?'));
-      act.append(del);
+      act.append(edit, del);
     });
     applyResponsiveTableLabels(budgetBody);
   }
@@ -1125,20 +1374,38 @@ async function loadPlanningResources() {
   } else {
     recRes.recurring.forEach((r) => {
       const row = recBody.insertRow();
-      row.insertCell().textContent = r.name;
+      const nameCell = row.insertCell();
+      const titleEl = document.createElement('div');
+      titleEl.className = 'fw-semibold';
+      titleEl.textContent = r.name;
+      nameCell.append(titleEl);
+      if (!Number(r.is_active) || r.end_date) {
+        const metaEl = document.createElement('small');
+        metaEl.className = 'text-secondary d-block';
+        const parts = [];
+        if (!Number(r.is_active)) parts.push('Tạm dừng');
+        if (r.end_date) parts.push(`Đến ${r.end_date}`);
+        metaEl.textContent = parts.join(' • ');
+        nameCell.append(metaEl);
+      }
       row.insertCell().textContent = freqLabels[r.frequency] || r.frequency;
       row.insertCell().textContent = r.next_run_date;
       const amt = row.insertCell();
       amt.className = 'text-end fw-semibold';
       amt.textContent = formatVnd(r.amount);
       const act = row.insertCell();
-      act.className = 'text-end';
+      act.className = 'text-end text-nowrap';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'btn btn-sm btn-outline-primary me-1';
+      edit.textContent = 'Sửa';
+      edit.addEventListener('click', () => openEditResourceModal('recurring', r));
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'btn btn-sm btn-outline-danger';
       del.textContent = 'Xóa';
       del.addEventListener('click', () => deletePlanningItem('recurring', r.rule_id, `Xóa khoản định kỳ "${r.name}"?`));
-      act.append(del);
+      act.append(edit, del);
     });
     applyResponsiveTableLabels(recBody);
   }
@@ -1150,7 +1417,17 @@ async function loadPlanningResources() {
   } else {
     goalsRes.goals.forEach((g) => {
       const row = goalBody.insertRow();
-      row.insertCell().textContent = g.name;
+      const nameCell = row.insertCell();
+      const titleEl = document.createElement('div');
+      titleEl.className = 'fw-semibold';
+      titleEl.textContent = g.name;
+      nameCell.append(titleEl);
+      if (g.target_date) {
+        const sub = document.createElement('small');
+        sub.className = 'text-secondary d-block';
+        sub.textContent = `Hạn: ${g.target_date}`;
+        nameCell.append(sub);
+      }
       const pct = g.target_amount > 0 ? Math.min(100, Math.round(Number(g.saved_amount) / Number(g.target_amount) * 100)) : 0;
       const progCell = row.insertCell();
       const barWrap = document.createElement('div');
@@ -1168,13 +1445,18 @@ async function loadPlanningResources() {
       amt.textContent = `${formatVnd(g.saved_amount)} / ${formatVnd(g.target_amount)}`;
       row.insertCell().append(statusBadge(g.status));
       const act = row.insertCell();
-      act.className = 'text-end';
+      act.className = 'text-end text-nowrap';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'btn btn-sm btn-outline-primary me-1';
+      edit.textContent = 'Sửa';
+      edit.addEventListener('click', () => openEditResourceModal('goals', g));
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'btn btn-sm btn-outline-danger';
       del.textContent = 'Xóa';
       del.addEventListener('click', () => deletePlanningItem('goals', g.goal_id, `Xóa mục tiêu "${g.name}"?`));
-      act.append(del);
+      act.append(edit, del);
     });
     applyResponsiveTableLabels(goalBody);
   }
@@ -1200,16 +1482,211 @@ async function loadPlanningResources() {
   }
 }
 
-async function deletePlanningItem(resource, id, confirmText) {
-  if (!window.confirm(confirmText)) return;
+function createModalField({ id, name, label, type = 'text', value = '', required = false, min, max, maxLength, options, colClass = 'col-12', checked = false }) {
+  const wrap = document.createElement('div');
+  wrap.className = colClass;
+  if (type === 'checkbox') {
+    const checkWrap = document.createElement('div');
+    checkWrap.className = 'form-check mt-2';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.className = 'form-check-input';
+    input.id = id;
+    input.name = name;
+    input.checked = Boolean(checked);
+    const lbl = document.createElement('label');
+    lbl.className = 'form-check-label small';
+    lbl.htmlFor = id;
+    lbl.textContent = label;
+    checkWrap.append(input, lbl);
+    wrap.append(checkWrap);
+    return wrap;
+  }
+  const lbl = document.createElement('label');
+  lbl.className = 'form-label';
+  lbl.htmlFor = id;
+  lbl.textContent = label;
+  wrap.append(lbl);
+
+  let control;
+  if (type === 'select') {
+    control = document.createElement('select');
+    control.className = 'form-select';
+    (options || []).forEach((optItem) => {
+      const opt = document.createElement('option');
+      opt.value = String(optItem.value);
+      opt.textContent = optItem.label;
+      if (String(optItem.value) === String(value ?? '')) opt.selected = true;
+      control.append(opt);
+    });
+  } else {
+    control = document.createElement('input');
+    control.type = type;
+    control.className = 'form-control';
+    control.value = value ?? '';
+    if (min !== undefined) control.min = String(min);
+    if (max !== undefined) control.max = String(max);
+    if (maxLength !== undefined) control.maxLength = maxLength;
+  }
+  control.id = id;
+  control.name = name;
+  if (required) control.required = true;
+  wrap.append(control);
+  return wrap;
+}
+
+function openEditResourceModal(resource, item) {
+  const fieldsBox = document.getElementById('editResourceFields');
+  const titleEl = document.getElementById('editResourceTitle');
+  if (!fieldsBox || !titleEl) return;
+  fieldsBox.replaceChildren();
+
+  const idKeyMap = {
+    wallets: 'wallet_id',
+    categories: 'category_id',
+    budgets: 'budget_id',
+    recurring: 'rule_id',
+    goals: 'goal_id',
+  };
+  appState.editingResource = { resource, id: Number(item[idKeyMap[resource]]) };
+
+  const expenseCategories = appState.categories
+    .filter((c) => c.category_type !== 'Thu')
+    .map((c) => ({ value: c.category_id, label: c.name }));
+
+  if (resource === 'wallets') {
+    titleEl.textContent = 'Chỉnh sửa ví / tài khoản';
+    fieldsBox.append(
+      createModalField({ id: 'erWalletName', name: 'name', label: 'Tên ví', value: item.name, required: true, maxLength: 100 }),
+      createModalField({
+        id: 'erWalletType', name: 'wallet_type', label: 'Loại ví', type: 'select', value: item.wallet_type, colClass: 'col-12 col-sm-6',
+        options: [
+          { value: 'cash', label: 'Tiền mặt' },
+          { value: 'bank', label: 'Ngân hàng' },
+          { value: 'ewallet', label: 'Ví điện tử' },
+          { value: 'other', label: 'Khác' },
+        ],
+      }),
+      createModalField({ id: 'erWalletOpen', name: 'opening_balance', label: 'Số dư đầu kỳ (đ)', type: 'number', value: item.opening_balance, min: 0, required: true, colClass: 'col-12 col-sm-6' }),
+      createModalField({ id: 'erWalletActive', name: 'is_active', label: 'Đang hoạt động (bỏ chọn để lưu trữ)', type: 'checkbox', checked: Number(item.is_active) !== 0 })
+    );
+  } else if (resource === 'categories') {
+    titleEl.textContent = 'Chỉnh sửa danh mục cá nhân';
+    fieldsBox.append(
+      createModalField({ id: 'erCatName', name: 'name', label: 'Tên danh mục', value: item.name, required: true, maxLength: 100 }),
+      createModalField({
+        id: 'erCatType', name: 'category_type', label: 'Loại danh mục', type: 'select', value: item.category_type,
+        options: [
+          { value: 'Chi', label: 'Chi' },
+          { value: 'Thu', label: 'Thu' },
+          { value: 'Chung', label: 'Chung' },
+        ],
+      })
+    );
+  } else if (resource === 'budgets') {
+    titleEl.textContent = 'Chỉnh sửa ngân sách tháng';
+    fieldsBox.append(
+      createModalField({ id: 'erBudgetCat', name: 'category_id', label: 'Danh mục', type: 'select', value: item.category_id, required: true, options: expenseCategories }),
+      createModalField({ id: 'erBudgetMonth', name: 'month_year', label: 'Tháng áp dụng', type: 'month', value: item.month_year, required: true, colClass: 'col-12 col-sm-6' }),
+      createModalField({ id: 'erBudgetLimit', name: 'limit_amount', label: 'Hạn mức (đ)', type: 'number', value: item.limit_amount, min: 0, required: true, colClass: 'col-12 col-sm-6' })
+    );
+  } else if (resource === 'recurring') {
+    titleEl.textContent = 'Chỉnh sửa khoản chi định kỳ';
+    fieldsBox.append(
+      createModalField({ id: 'erRecName', name: 'name', label: 'Tên khoản chi', value: item.name, required: true, maxLength: 120 }),
+      createModalField({
+        id: 'erRecCat', name: 'category_id', label: 'Danh mục', type: 'select', value: item.category_id || '', colClass: 'col-12 col-sm-6',
+        options: [{ value: '', label: 'Không chọn' }, ...expenseCategories],
+      }),
+      createModalField({ id: 'erRecAmt', name: 'amount', label: 'Số tiền (đ)', type: 'number', value: item.amount, min: 1, required: true, colClass: 'col-12 col-sm-6' }),
+      createModalField({
+        id: 'erRecFreq', name: 'frequency', label: 'Chu kỳ', type: 'select', value: item.frequency, colClass: 'col-12 col-sm-6',
+        options: [
+          { value: 'weekly', label: 'Hàng tuần' },
+          { value: 'monthly', label: 'Hàng tháng' },
+          { value: 'quarterly', label: 'Hàng quý' },
+          { value: 'yearly', label: 'Hàng năm' },
+        ],
+      }),
+      createModalField({ id: 'erRecNext', name: 'next_run_date', label: 'Ngày kỳ tới', type: 'date', value: item.next_run_date, required: true, colClass: 'col-12 col-sm-6' }),
+      createModalField({ id: 'erRecEnd', name: 'end_date', label: 'Ngày kết thúc (tùy chọn)', type: 'date', value: item.end_date || '', colClass: 'col-12 col-sm-6' }),
+      createModalField({ id: 'erRecActive', name: 'is_active', label: 'Đang áp dụng vào dự báo', type: 'checkbox', checked: Number(item.is_active) !== 0 })
+    );
+  } else if (resource === 'goals') {
+    titleEl.textContent = 'Cập nhật mục tiêu tiết kiệm';
+    fieldsBox.append(
+      createModalField({ id: 'erGoalName', name: 'name', label: 'Tên mục tiêu', value: item.name, required: true, maxLength: 120 }),
+      createModalField({ id: 'erGoalTarget', name: 'target_amount', label: 'Mục tiêu (đ)', type: 'number', value: item.target_amount, min: 1, required: true, colClass: 'col-12 col-sm-6' }),
+      createModalField({ id: 'erGoalSaved', name: 'saved_amount', label: 'Đã tích lũy (đ)', type: 'number', value: item.saved_amount, min: 0, required: true, colClass: 'col-12 col-sm-6' }),
+      createModalField({ id: 'erGoalDate', name: 'target_date', label: 'Hạn mục tiêu (tùy chọn)', type: 'date', value: item.target_date || '', colClass: 'col-12 col-sm-6' }),
+      createModalField({
+        id: 'erGoalStatus', name: 'status', label: 'Trạng thái', type: 'select', value: item.status || 'active', colClass: 'col-12 col-sm-6',
+        options: [
+          { value: 'active', label: 'Đang thực hiện' },
+          { value: 'paused', label: 'Tạm dừng' },
+          { value: 'completed', label: 'Hoàn thành' },
+        ],
+      })
+    );
+  }
+
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('editResourceModal')).show();
+}
+
+async function restoreWallet(wallet) {
   try {
-    await requestJson(`api/resources.php?resource=${encodeURIComponent(resource)}`, {
+    await requestJson('api/resources.php?resource=wallets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: Number(wallet.wallet_id),
+        name: wallet.name,
+        wallet_type: wallet.wallet_type,
+        opening_balance: Number(wallet.opening_balance),
+        is_active: true,
+      }),
+    });
+    setSuccess(`Đã khôi phục ví "${wallet.name}".`);
+    await refreshAfterPlanningChange('wallets');
+  } catch (error) {
+    setError(error.message);
+  }
+}
+
+async function refreshAfterPlanningChange(resource) {
+  try {
+    if (resource === 'goals') {
+      await loadPlanningResources();
+    } else if (resource === 'tags' || resource === 'categories') {
+      await Promise.all([loadPlanningResources(), loadTransactions()]);
+    } else if (resource === 'wallets') {
+      await Promise.all([loadPlanningResources(), loadDashboard()]);
+    } else if (resource === 'recurring') {
+      await Promise.all([loadPlanningResources(), loadForecast()]);
+    } else if (resource === 'budgets') {
+      await Promise.all([loadPlanningResources(), loadDashboard(), loadForecast()]);
+    } else {
+      await refreshUserWorkspace();
+    }
+  } catch (error) {
+    setError(error.message);
+  }
+}
+
+async function deletePlanningItem(resource, id, confirmText) {
+  const ok = await confirmAction(confirmText, {
+    title: 'Xác nhận xóa',
+    confirmLabel: 'Xác nhận',
+  });
+  if (!ok) return;
+  try {
+    const payload = await requestJson(`api/resources.php?resource=${encodeURIComponent(resource)}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),
     });
-    setSuccess('Đã xóa mục đã chọn.');
-    await refreshUserWorkspace();
+    setSuccess(payload.message || 'Đã xóa mục đã chọn.');
+    await refreshAfterPlanningChange(resource);
   } catch (error) {
     setError(error.message);
   }
@@ -1490,7 +1967,11 @@ async function updateAdminUser(userId, role, isActive) {
 }
 
 async function deleteAdminUser(userId, email) {
-  if (!window.confirm(`Bạn chắc chắn muốn xóa tài khoản ${email}? Toàn bộ dữ liệu liên quan sẽ bị xóa.`)) return;
+  const ok = await confirmAction(`Bạn chắc chắn muốn xóa tài khoản ${email}? Toàn bộ dữ liệu liên quan sẽ bị xóa.`, {
+    title: 'Xóa tài khoản',
+    confirmLabel: 'Xóa tài khoản',
+  });
+  if (!ok) return;
   try {
     await requestJson('api/admin.php', {
       method: 'POST',
@@ -1540,7 +2021,11 @@ async function loadAdminCategories() {
     delBtn.className = 'btn btn-sm btn-outline-danger';
     delBtn.textContent = 'Xóa';
     delBtn.addEventListener('click', async () => {
-      if (!window.confirm(`Xóa danh mục chuẩn "${c.name}"?`)) return;
+      const ok = await confirmAction(`Xóa danh mục chuẩn "${c.name}"?`, {
+        title: 'Xóa danh mục chuẩn',
+        confirmLabel: 'Xóa danh mục',
+      });
+      if (!ok) return;
       try {
         await requestJson('api/admin.php', {
           method: 'POST',
@@ -1636,44 +2121,46 @@ async function loadAdminLogs() {
   }
 }
 
-async function retrainModel(modelType) {
+async function retrainModel(modelType, triggerBtn = null) {
   const card = document.getElementById('adminRetrainCard');
   card.classList.remove('d-none');
   card.textContent = `Đang chạy đánh giá mô hình ${modelType} trên dữ liệu thực tế...`;
-  try {
-    const payload = await requestJson('api/admin.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'retrain', model_type: modelType }),
-    });
-    card.replaceChildren();
-    const heading = document.createElement('div');
-    heading.className = 'fw-bold mb-2';
-    heading.textContent = `Kết quả đánh giá ${modelType} — phiên bản ${payload.version}`;
-    card.append(heading);
+  await withButtonLoading(triggerBtn, 'Đang đánh giá...', async () => {
+    try {
+      const payload = await requestJson('api/admin.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'retrain', model_type: modelType }),
+      });
+      card.replaceChildren();
+      const heading = document.createElement('div');
+      heading.className = 'fw-bold mb-2';
+      heading.textContent = `Kết quả đánh giá ${modelType} — phiên bản ${payload.version}`;
+      card.append(heading);
 
-    const grid = document.createElement('div');
-    grid.className = 'd-flex flex-wrap gap-2';
-    Object.entries(payload.metrics || {}).forEach(([key, val]) => {
-      if (key === 'limitation' || val === null || val === '') return;
-      const pill = document.createElement('span');
-      pill.className = 'badge text-bg-light border text-dark px-2 py-1';
-      pill.textContent = `${key}: ${val}`;
-      grid.append(pill);
-    });
-    card.append(grid);
-    if (payload.metrics && payload.metrics.limitation) {
-      const lim = document.createElement('div');
-      lim.className = 'small text-secondary mt-2';
-      lim.textContent = `Giới hạn: ${payload.metrics.limitation}`;
-      card.append(lim);
+      const grid = document.createElement('div');
+      grid.className = 'd-flex flex-wrap gap-2';
+      Object.entries(payload.metrics || {}).forEach(([key, val]) => {
+        if (key === 'limitation' || val === null || val === '') return;
+        const pill = document.createElement('span');
+        pill.className = 'badge text-bg-light border text-dark px-2 py-1';
+        pill.textContent = `${key}: ${val}`;
+        grid.append(pill);
+      });
+      card.append(grid);
+      if (payload.metrics && payload.metrics.limitation) {
+        const lim = document.createElement('div');
+        lim.className = 'small text-secondary mt-2';
+        lim.textContent = `Giới hạn: ${payload.metrics.limitation}`;
+        card.append(lim);
+      }
+      setSuccess(`Đã hoàn tất đánh giá mô hình ${modelType} (${payload.version}).`);
+      await loadAdminSummary();
+    } catch (error) {
+      card.textContent = `Lỗi: ${error.message}`;
+      setError(error.message);
     }
-    setSuccess(`Đã hoàn tất đánh giá mô hình ${modelType} (${payload.version}).`);
-    await loadAdminSummary();
-  } catch (error) {
-    card.textContent = `Lỗi: ${error.message}`;
-    setError(error.message);
-  }
+  });
 }
 
 async function refreshAdminConsole() {
@@ -1876,38 +2363,52 @@ function bindEvents() {
   document.getElementById('profileForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const resEl = document.getElementById('accountResult');
     const values = Object.fromEntries(new FormData(form).entries());
-    try {
-      const payload = await requestJson('api/auth.php?action=update_profile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      appState.user = payload.user;
-      document.getElementById('currentUserName').textContent = payload.user.name;
-      document.getElementById('userAvatar').textContent = initialsOf(payload.user.name);
-      document.getElementById('accountResult').textContent = 'Đã cập nhật họ tên thành công.';
-    } catch (error) {
-      document.getElementById('accountResult').textContent = error.message;
-    }
+    await withButtonLoading(submitBtn, 'Đang lưu...', async () => {
+      try {
+        const payload = await requestJson('api/auth.php?action=update_profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        appState.user = payload.user;
+        document.getElementById('currentUserName').textContent = payload.user.name;
+        document.getElementById('userAvatar').textContent = initialsOf(payload.user.name);
+        resEl.className = 'small mt-3 text-success fw-medium';
+        resEl.textContent = 'Đã cập nhật họ tên thành công.';
+        showToast('Đã cập nhật họ tên thành công.', 'success');
+      } catch (error) {
+        resEl.className = 'small mt-3 text-danger fw-medium';
+        resEl.textContent = error.message;
+      }
+    });
   });
 
   document.getElementById('changePasswordForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const resEl = document.getElementById('accountResult');
     const values = Object.fromEntries(new FormData(form).entries());
-    try {
-      const payload = await requestJson('api/auth.php?action=change_password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      if (payload.csrf_token) appState.csrfToken = payload.csrf_token;
-      form.reset();
-      document.getElementById('accountResult').textContent = 'Đổi mật khẩu thành công.';
-    } catch (error) {
-      document.getElementById('accountResult').textContent = error.message;
-    }
+    await withButtonLoading(submitBtn, 'Đang cập nhật...', async () => {
+      try {
+        const payload = await requestJson('api/auth.php?action=change_password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        if (payload.csrf_token) appState.csrfToken = payload.csrf_token;
+        form.reset();
+        resEl.className = 'small mt-3 text-success fw-medium';
+        resEl.textContent = 'Đổi mật khẩu thành công.';
+        showToast('Đổi mật khẩu thành công.', 'success');
+      } catch (error) {
+        resEl.className = 'small mt-3 text-danger fw-medium';
+        resEl.textContent = error.message;
+      }
+    });
   });
 
   // User Workspace events
@@ -1920,48 +2421,116 @@ function bindEvents() {
     event.preventDefault();
     loadTransactions().catch((err) => setError(err.message));
   });
+  document.getElementById('typeFilter').addEventListener('change', () => {
+    loadTransactions().catch((err) => setError(err.message));
+  });
+  const tagFilterEl = document.getElementById('tagFilter');
+  if (tagFilterEl) {
+    tagFilterEl.addEventListener('change', () => {
+      loadTransactions().catch((err) => setError(err.message));
+    });
+  }
+  const resetTxFilterBtn = document.getElementById('resetTxFilterBtn');
+  if (resetTxFilterBtn) {
+    resetTxFilterBtn.addEventListener('click', () => {
+      document.getElementById('typeFilter').value = '';
+      if (tagFilterEl) tagFilterEl.value = '';
+      document.getElementById('searchFilter').value = '';
+      loadTransactions().catch((err) => setError(err.message));
+    });
+  }
 
   document.getElementById('addTransactionForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.amount = Number(values.amount);
     if (values.wallet_id) values.wallet_id = Number(values.wallet_id);
-    try {
-      await requestJson('api/transactions.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      document.getElementById('transactionDate').value = localDate();
-      setSuccess('Đã thêm giao dịch mới.');
-      await refreshUserWorkspace();
-    } catch (error) {
-      setError(error.message);
-    }
+    values.tag_ids = getSelectedTagIds('addTxTagsContainer');
+    await withButtonLoading(submitBtn, 'Đang lưu...', async () => {
+      try {
+        await requestJson('api/transactions.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        document.getElementById('transactionDate').value = localDate();
+        renderTagPicker('addTxTagsContainer', []);
+        setSuccess('Đã thêm giao dịch mới.');
+        await refreshUserWorkspace();
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('editTransactionForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.action = 'update';
     values.transaction_id = Number(values.transaction_id);
     values.amount = Number(values.amount);
     values.wallet_id = values.wallet_id ? Number(values.wallet_id) : null;
-    try {
-      await requestJson('api/transactions.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      bootstrap.Modal.getOrCreateInstance(document.getElementById('editTransactionModal')).hide();
-      setSuccess('Đã cập nhật giao dịch.');
-      await refreshUserWorkspace();
-    } catch (error) {
-      setError(error.message);
+    values.tag_ids = getSelectedTagIds('editTxTagsContainer');
+    await withButtonLoading(submitBtn, 'Đang lưu...', async () => {
+      try {
+        await requestJson('api/transactions.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('editTransactionModal')).hide();
+        setSuccess('Đã cập nhật giao dịch.');
+        await refreshUserWorkspace();
+      } catch (error) {
+        setError(error.message);
+      }
+    });
+  });
+
+  document.getElementById('editResourceForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const editing = appState.editingResource;
+    if (!editing) return;
+    const form = event.currentTarget;
+    const submitBtn = document.getElementById('editResourceSubmitBtn');
+    const values = Object.fromEntries(new FormData(form).entries());
+    values.id = editing.id;
+
+    if (editing.resource === 'wallets') {
+      values.opening_balance = Number(values.opening_balance);
+      values.is_active = Boolean(form.querySelector('input[name="is_active"]')?.checked);
+    } else if (editing.resource === 'budgets') {
+      values.category_id = Number(values.category_id);
+      values.limit_amount = Number(values.limit_amount);
+    } else if (editing.resource === 'recurring') {
+      values.amount = Number(values.amount);
+      values.category_id = values.category_id ? Number(values.category_id) : null;
+      values.is_active = Boolean(form.querySelector('input[name="is_active"]')?.checked);
+    } else if (editing.resource === 'goals') {
+      values.target_amount = Number(values.target_amount);
+      values.saved_amount = Number(values.saved_amount);
     }
+
+    await withButtonLoading(submitBtn, 'Đang lưu...', async () => {
+      try {
+        await requestJson(`api/resources.php?resource=${encodeURIComponent(editing.resource)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('editResourceModal')).hide();
+        appState.editingResource = null;
+        setSuccess('Đã cập nhật thông tin thành công.');
+        await refreshAfterPlanningChange(editing.resource);
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('csvForm').addEventListener('submit', (event) => {
@@ -1982,164 +2551,191 @@ function bindEvents() {
   document.getElementById('walletForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.opening_balance = Number(values.opening_balance);
-    try {
-      await requestJson('api/resources.php?resource=wallets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      setSuccess('Đã thêm ví mới.');
-      await refreshUserWorkspace();
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang tạo...', async () => {
+      try {
+        await requestJson('api/resources.php?resource=wallets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        setSuccess('Đã thêm ví mới.');
+        await refreshAfterPlanningChange('wallets');
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('transferForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.from_wallet_id = Number(values.from_wallet_id);
     values.to_wallet_id = Number(values.to_wallet_id);
     values.amount = Number(values.amount);
-    try {
-      await requestJson('api/transfer.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      document.getElementById('transferDate').value = localDate();
-      setSuccess('Đã chuyển tiền nội bộ thành công.');
-      await refreshUserWorkspace();
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang chuyển...', async () => {
+      try {
+        await requestJson('api/transfer.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        document.getElementById('transferDate').value = localDate();
+        setSuccess('Đã chuyển tiền nội bộ thành công.');
+        await Promise.all([loadPlanningResources(), loadTransactions(), loadDashboard()]);
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('userCategoryForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
-    try {
-      await requestJson('api/resources.php?resource=categories', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      setSuccess('Đã thêm danh mục cá nhân.');
-      await loadPlanningResources();
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang thêm...', async () => {
+      try {
+        await requestJson('api/resources.php?resource=categories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        setSuccess('Đã thêm danh mục cá nhân.');
+        await refreshAfterPlanningChange('categories');
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('budgetForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.category_id = Number(values.category_id);
     values.limit_amount = Number(values.limit_amount);
-    try {
-      await requestJson('api/resources.php?resource=budgets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      document.getElementById('budgetMonth').value = document.getElementById('monthFilter').value;
-      setSuccess('Đã lưu ngân sách tháng.');
-      await refreshUserWorkspace();
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang lưu...', async () => {
+      try {
+        await requestJson('api/resources.php?resource=budgets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        document.getElementById('budgetMonth').value = document.getElementById('monthFilter').value;
+        setSuccess('Đã lưu ngân sách tháng.');
+        await refreshAfterPlanningChange('budgets');
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('recurringForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.amount = Number(values.amount);
     values.category_id = values.category_id ? Number(values.category_id) : null;
-    try {
-      await requestJson('api/resources.php?resource=recurring', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      document.getElementById('recurringDate').value = localDate();
-      setSuccess('Đã thêm khoản định kỳ.');
-      await refreshUserWorkspace();
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang thêm...', async () => {
+      try {
+        await requestJson('api/resources.php?resource=recurring', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        document.getElementById('recurringDate').value = localDate();
+        setSuccess('Đã thêm khoản định kỳ.');
+        await refreshAfterPlanningChange('recurring');
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('goalForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.target_amount = Number(values.target_amount);
     values.saved_amount = Number(values.saved_amount);
-    try {
-      await requestJson('api/resources.php?resource=goals', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      setSuccess('Đã thêm mục tiêu tiết kiệm.');
-      await loadPlanningResources();
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang thêm...', async () => {
+      try {
+        await requestJson('api/resources.php?resource=goals', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        setSuccess('Đã thêm mục tiêu tiết kiệm.');
+        await refreshAfterPlanningChange('goals');
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('tagForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
-    try {
-      await requestJson('api/resources.php?resource=tags', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      setSuccess('Đã thêm tag mới.');
-      await loadPlanningResources();
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang thêm...', async () => {
+      try {
+        await requestJson('api/resources.php?resource=tags', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        setSuccess('Đã thêm tag mới.');
+        await refreshAfterPlanningChange('tags');
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('simulationForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.reduce_percent = Number(values.reduce_percent);
     values.month = document.getElementById('monthFilter').value;
-    try {
-      const payload = await requestJson('api/simulation.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      const resBox = document.getElementById('simulationResult');
-      resBox.className = 'metric-box mt-3 small';
-      resBox.textContent =
-        `Giảm ${payload.reduce_percent}% danh mục ${payload.category}: tiết kiệm ${formatVnd(payload.reduction)}, ` +
-        `ước tính chi sau điều chỉnh ${formatVnd(payload.adjusted_estimated_total)}, ` +
-        `dư dự kiến ${formatVnd(payload.estimated_balance)}.` +
-        (payload.note ? ` (${payload.note})` : '');
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang tính...', async () => {
+      try {
+        const payload = await requestJson('api/simulation.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        const resBox = document.getElementById('simulationResult');
+        resBox.className = 'metric-box mt-3 small';
+        const incomeRef = payload.reference_income_note
+          ? ` (dựa trên ${payload.reference_income_note}: ${formatVnd(payload.reference_income)})`
+          : '';
+        resBox.textContent =
+          `Giảm ${payload.reduce_percent}% danh mục ${payload.category}: tiết kiệm ${formatVnd(payload.reduction)}, ` +
+          `ước tính chi sau điều chỉnh ${formatVnd(payload.adjusted_estimated_total)}, ` +
+          `dư dự kiến ${formatVnd(payload.estimated_balance)}${incomeRef}.` +
+          (payload.note ? ` (${payload.note})` : '');
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   // Admin Console events
@@ -2151,42 +2747,48 @@ function bindEvents() {
   document.getElementById('adminCreateUserForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.action = 'create_user';
-    try {
-      await requestJson('api/admin.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      setSuccess('Đã tạo tài khoản mới.');
-      await Promise.all([loadAdminUsers(), loadAdminSummary()]);
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang tạo...', async () => {
+      try {
+        await requestJson('api/admin.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        setSuccess('Đã tạo tài khoản mới.');
+        await Promise.all([loadAdminUsers(), loadAdminSummary()]);
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('adminCategoryForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.action = 'category';
     if (!values.category_id) delete values.category_id;
     else values.category_id = Number(values.category_id);
-    try {
-      await requestJson('api/admin.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      document.getElementById('adminCatId').value = '';
-      form.reset();
-      setSuccess('Đã lưu danh mục chuẩn.');
-      await loadAdminCategories();
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang lưu...', async () => {
+      try {
+        await requestJson('api/admin.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        document.getElementById('adminCatId').value = '';
+        form.reset();
+        setSuccess('Đã lưu danh mục chuẩn.');
+        await loadAdminCategories();
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.getElementById('adminCatReset').addEventListener('click', () => {
@@ -2197,25 +2799,28 @@ function bindEvents() {
   document.getElementById('adminLabelForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const values = Object.fromEntries(new FormData(form).entries());
     values.action = 'label';
     values.category_id = Number(values.category_id);
-    try {
-      await requestJson('api/admin.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      form.reset();
-      setSuccess('Đã thêm nhãn huấn luyện chuẩn.');
-      await Promise.all([loadAdminLabels(), loadAdminSummary()]);
-    } catch (error) {
-      setError(error.message);
-    }
+    await withButtonLoading(submitBtn, 'Đang thêm...', async () => {
+      try {
+        await requestJson('api/admin.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        });
+        form.reset();
+        setSuccess('Đã thêm nhãn huấn luyện chuẩn.');
+        await Promise.all([loadAdminLabels(), loadAdminSummary()]);
+      } catch (error) {
+        setError(error.message);
+      }
+    });
   });
 
   document.querySelectorAll('.admin-retrain-btn').forEach((btn) => {
-    btn.addEventListener('click', () => retrainModel(btn.dataset.model));
+    btn.addEventListener('click', () => retrainModel(btn.dataset.model, btn));
   });
 }
 
@@ -2234,6 +2839,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('resize', () => {
     clearTimeout(chartResizeTimer);
     chartResizeTimer = setTimeout(() => {
+      const nowCompact = window.innerWidth <= 480;
+      if (nowCompact !== appState.lastChartCompact && appState.lastDashboardData) {
+        renderCharts(appState.lastDashboardData);
+        return;
+      }
       Object.values(chartInstances).forEach((chart) => {
         if (chart && typeof chart.resize === 'function') chart.resize();
       });

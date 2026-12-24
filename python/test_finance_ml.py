@@ -23,6 +23,27 @@ class FinanceMlTests(unittest.TestCase):
         self.assertEqual(result["category"], "Ăn uống")
         self.assertGreater(result["confidence"], 0.35)
 
+    def test_classifies_vietnamese_without_accents(self):
+        history = [
+            {"description": "Ăn trưa quán cơm phở", "category": "Ăn uống"},
+            {"description": "Cà phê sữa đá", "category": "Ăn uống"},
+            {"description": "Đổ xăng xe máy", "category": "Đi lại"},
+            {"description": "Gửi xe đi làm", "category": "Đi lại"},
+        ]
+
+        food = classify_category("an trua com pho", history)
+        travel = classify_category("do xang xe may", history)
+
+        self.assertEqual(food["category"], "Ăn uống")
+        self.assertEqual(travel["category"], "Đi lại")
+
+    def test_evaluate_deduplicates_identical_category_samples(self):
+        repeated = [{"description": "Ăn uống hàng ngày", "category": "Ăn uống"}] * 20
+        metrics = evaluate({"model_type": "category", "samples": repeated})
+        self.assertEqual(metrics["status"], "insufficient_data")
+        self.assertEqual(metrics["sample_count"], 1)
+        self.assertEqual(metrics["raw_sample_count"], 20)
+
     def test_classify_batch_returns_ordered_predictions(self):
         history = [
             {"description": "Ăn trưa quán cơm", "category": "Ăn uống"},

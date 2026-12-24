@@ -3,7 +3,9 @@ import os
 import re
 import shutil
 import sys
+from collections import defaultdict
 from datetime import datetime
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
@@ -31,8 +33,28 @@ def read_pages(file_path: str) -> list[Image.Image]:
 
 
 def parse_amount(value: str) -> int:
-    digits = re.sub(r"\D", "", value)
-    return int(digits) if digits else 0
+    cleaned = re.sub(r"(?i)vnd", "", str(value).strip())
+    cleaned = cleaned.replace("₫", "").replace("đ", "").replace("Đ", "")
+    cleaned = re.sub(r"\s+", "", cleaned)
+    cleaned = re.sub(r"[^0-9.,]", "", cleaned)
+    if not cleaned:
+        return 0
+
+    separators = [idx for idx, char in enumerate(cleaned) if char in ".,"]
+    if separators:
+        last_sep = separators[-1]
+        decimal_digits = len(cleaned) - last_sep - 1
+        if decimal_digits in (1, 2):
+            cleaned = re.sub(r"[.,]", "", cleaned[:last_sep]) + "." + cleaned[last_sep + 1:]
+        else:
+            cleaned = re.sub(r"[.,]", "", cleaned)
+
+    try:
+        amount = Decimal(cleaned).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        return 0
+    result = int(amount)
+    return result if 0 < result <= 999_999_999_999_999 else 0
 
 
 def extract_invoice_info(file_path: str) -> dict[str, Any]:
@@ -41,26 +63,44 @@ def extract_invoice_info(file_path: str) -> dict[str, Any]:
         pytesseract.pytesseract.tesseract_cmd = command
 
     pages = read_pages(file_path)
-    texts: list[str] = []
+    lines: list[str] = []
     confidences: list[float] = []
+    lang = os.getenv("TESSERACT_LANG", "vie+eng")
+
     for page in pages:
         processed = ImageOps.autocontrast(page.convert("L"))
-        texts.append(pytesseract.image_to_string(processed, lang=os.getenv("TESSERACT_LANG", "vie+eng")))
+        # Chỉ gọi Tesseract 1 lần mỗi trang bằng image_to_data và dựng lại dòng văn bản
         data = pytesseract.image_to_data(
             processed,
-            lang=os.getenv("TESSERACT_LANG", "vie+eng"),
+            lang=lang,
             output_type=pytesseract.Output.DICT,
         )
-        for confidence, text in zip(data["conf"], data["text"]):
-            if text.strip():
-                try:
-                    value = float(confidence)
-                except (TypeError, ValueError):
-                    continue
-                if value >= 0:
-                    confidences.append(value)
+        grouped_words: defaultdict[tuple[int, int, int], list[str]] = defaultdict(list)
+        line_order: list[tuple[int, int, int]] = []
+        total_items = len(data.get("text", []))
+        for idx in range(total_items):
+            word = str(data["text"][idx] or "").strip()
+            if not word:
+                continue
+            key = (
+                int(data.get("block_num", [0] * total_items)[idx] or 0),
+                int(data.get("par_num", [0] * total_items)[idx] or 0),
+                int(data.get("line_num", [0] * total_items)[idx] or 0),
+            )
+            if key not in grouped_words:
+                line_order.append(key)
+            grouped_words[key].append(word)
+            try:
+                conf_val = float(data["conf"][idx])
+            except (TypeError, ValueError):
+                continue
+            if conf_val >= 0:
+                confidences.append(conf_val)
 
-    lines = [line.strip() for text in texts for line in text.splitlines() if line.strip()]
+        for key in line_order:
+            assembled = " ".join(grouped_words[key]).strip()
+            if assembled:
+                lines.append(assembled)
     vendor = next(
         (line[:100] for line in lines if not re.search(r"(?i)^(hóa đơn|invoice|vat|mã số thuế)", line)),
         "Không xác định",
