@@ -6,6 +6,20 @@ require_once __DIR__ . '/bootstrap.php';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $action = $_GET['action'] ?? '';
 
+if ($method === 'GET' && $action === 'session') {
+    $sessionUser = current_user();
+    if (!$sessionUser || !isset($sessionUser['id'])) {
+        json_response(['authenticated' => false, 'user' => null], 200);
+    }
+    $user = require_authenticated_user(false);
+    json_response([
+        'authenticated' => true,
+        'user' => $user,
+        'permissions' => permissions_for_role($user['role']),
+        'csrf_token' => csrf_token(),
+    ]);
+}
+
 if ($method === 'GET' && $action === 'me') {
     $user = require_authenticated_user(false);
     json_response([

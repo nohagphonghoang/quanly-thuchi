@@ -1,4 +1,13 @@
 const formatVnd = (value) => `${new Intl.NumberFormat('vi-VN').format(Number(value) || 0)} đ`;
+const formatCompactVnd = (value) => {
+  const num = Number(value) || 0;
+  const abs = Math.abs(num);
+  const sign = num < 0 ? '-' : '';
+  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(1).replace(/\.0$/, '')}tỷ`;
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1).replace(/\.0$/, '')}tr`;
+  if (abs >= 1e3) return `${sign}${Math.round(abs / 1e3)}k`;
+  return `${sign}${abs}đ`;
+};
 const chartInstances = {};
 
 function readCssToken(name, fallback = '') {
@@ -42,10 +51,10 @@ const appState = {
 const SECTION_META = {
   userOverview: { title: 'Tổng quan tài chính', subtitle: 'Chỉ số KPI, dòng tiền 6 tháng và phân tích thông minh' },
   userTransactions: { title: 'Sổ giao dịch', subtitle: 'Ghi nhận, tìm kiếm, lọc và chỉnh sửa giao dịch cá nhân' },
-  userInvoices: { title: 'Đối soát hóa đơn OCR', subtitle: 'Tải hóa đơn và xác nhận khớp với giao dịch chi' },
+  userInvoices: { title: 'Đối soát hóa đơn', subtitle: 'Tải ảnh hoặc PDF hóa đơn để tự đọc và khớp với giao dịch chi' },
   userWallets: { title: 'Ví & Chuyển tiền nội bộ', subtitle: 'Theo dõi số dư thực tế từng ví và chuyển tiền giữa các ví' },
-  userPlanning: { title: 'Ngân sách & Kế hoạch', subtitle: 'Hạn mức tháng, khoản định kỳ, mục tiêu tiết kiệm, danh mục và tag' },
-  userForecastMl: { title: 'Dự báo 3 lớp & Machine Learning', subtitle: 'Dự báo chi tiêu, mô phỏng giảm chi và phản hồi bất thường' },
+  userPlanning: { title: 'Ngân sách & Kế hoạch', subtitle: 'Hạn mức tháng, khoản định kỳ, mục tiêu tiết kiệm, danh mục và thẻ' },
+  userForecastMl: { title: 'Dự báo chi tiêu', subtitle: 'Ước tính chi tiêu sắp tới, thử tính giảm chi và xem cảnh báo chi cao' },
   adminOverview: { title: 'Tổng quan hệ thống', subtitle: 'Giám sát vận hành và thống kê tổng hợp ẩn danh' },
   adminUsers: { title: 'Tài khoản & Vai trò', subtitle: 'Tạo, khóa/mở khóa và phân quyền người dùng' },
   adminCategories: { title: 'Danh mục chuẩn hệ thống', subtitle: 'Quản lý danh mục thu chi dùng chung' },
@@ -473,7 +482,13 @@ function renderCharts(data) {
   }
   destroyCharts();
   const theme = getChartTheme();
+  const isCompactViewport = window.innerWidth <= 480;
+  const tickFontSize = isCompactViewport ? 10 : 12;
+  const legendFontSize = isCompactViewport ? 11 : 12;
+  const formatAxisVnd = (value) => (isCompactViewport ? formatCompactVnd(value) : formatVnd(value));
+
   Chart.defaults.font.family = theme.font;
+  Chart.defaults.font.size = tickFontSize;
   Chart.defaults.color = theme.axis;
 
   const hasTrend = Array.isArray(data.trend) && data.trend.some((row) => Number(row.thu) > 0 || Number(row.chi) > 0);
@@ -481,17 +496,18 @@ function renderCharts(data) {
   if (hasTrend) {
     chartInstances.trend = new Chart(document.getElementById('trendChart'), {
       data: {
-        labels: data.trend.map((row) => row.ym),
+        labels: data.trend.map((row) => isCompactViewport ? String(row.ym).slice(5) : row.ym),
         datasets: [
-          { type: 'bar', label: 'Tổng thu', data: data.trend.map((row) => Number(row.thu)), backgroundColor: theme.income, borderRadius: 6 },
-          { type: 'bar', label: 'Tổng chi', data: data.trend.map((row) => Number(row.chi)), backgroundColor: theme.expense, borderRadius: 6 },
+          { type: 'bar', label: 'Tổng thu', data: data.trend.map((row) => Number(row.thu)), backgroundColor: theme.income, borderRadius: 4 },
+          { type: 'bar', label: 'Tổng chi', data: data.trend.map((row) => Number(row.chi)), backgroundColor: theme.expense, borderRadius: 4 },
           {
             type: 'line',
             label: 'Số dư ròng',
             data: data.trend.map((row) => Number(row.thu) - Number(row.chi)),
             borderColor: theme.balance,
             backgroundColor: theme.balance,
-            borderWidth: 2.5,
+            borderWidth: 2,
+            pointRadius: isCompactViewport ? 2 : 3,
             tension: 0.3,
           },
         ],
@@ -499,9 +515,13 @@ function renderCharts(data) {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { boxWidth: isCompactViewport ? 10 : 12, padding: isCompactViewport ? 8 : 12, font: { size: legendFontSize } } },
+          tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${formatVnd(ctx.raw)}` } },
+        },
         scales: {
-          x: { grid: { display: false } },
-          y: { grid: { color: theme.grid }, ticks: { callback: (value) => formatVnd(value) } },
+          x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, font: { size: tickFontSize } } },
+          y: { grid: { color: theme.grid }, ticks: { maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: formatAxisVnd } },
         },
       },
     });
@@ -519,9 +539,9 @@ function renderCharts(data) {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        cutout: '64%',
+        cutout: isCompactViewport ? '58%' : '64%',
         plugins: {
-          legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12 } },
+          legend: { position: 'bottom', labels: { boxWidth: isCompactViewport ? 10 : 12, padding: isCompactViewport ? 8 : 12, font: { size: legendFontSize } } },
           tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${formatVnd(ctx.raw)}` } },
         },
       },
@@ -542,7 +562,7 @@ function renderCharts(data) {
         datasets: [{
           label: 'Đã sử dụng (%)',
           data: budgetValues,
-          borderRadius: 6,
+          borderRadius: 4,
           backgroundColor: budgetValues.map((value) => value > 100 ? theme.expense : (value >= 85 ? theme.warning : theme.income)),
         }],
       },
@@ -550,11 +570,14 @@ function renderCharts(data) {
         indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
-        scales: {
-          x: { beginAtZero: true, grid: { color: theme.grid }, ticks: { callback: (value) => `${value}%` } },
-          y: { grid: { display: false } },
+        plugins: {
+          legend: { labels: { boxWidth: isCompactViewport ? 10 : 12, font: { size: legendFontSize } } },
+          tooltip: { callbacks: { label: (ctx) => `${ctx.raw}%` } },
         },
-        plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.raw}%` } } },
+        scales: {
+          x: { beginAtZero: true, grid: { color: theme.grid }, ticks: { maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: (value) => `${value}%` } },
+          y: { grid: { display: false }, ticks: { font: { size: tickFontSize } } },
+        },
       },
     });
   }
@@ -567,16 +590,20 @@ function renderCharts(data) {
       data: {
         labels: data.daily.map((row) => row.day.slice(8)),
         datasets: [
-          { label: 'Thu', data: data.daily.map((row) => Number(row.thu)), borderColor: theme.income, backgroundColor: theme.incomeFill, fill: true, tension: 0.25 },
-          { label: 'Chi', data: data.daily.map((row) => Number(row.chi)), borderColor: theme.expense, backgroundColor: theme.expenseFill, fill: true, tension: 0.25 },
+          { label: 'Thu', data: data.daily.map((row) => Number(row.thu)), borderColor: theme.income, backgroundColor: theme.incomeFill, fill: true, pointRadius: isCompactViewport ? 1.5 : 3, tension: 0.25 },
+          { label: 'Chi', data: data.daily.map((row) => Number(row.chi)), borderColor: theme.expense, backgroundColor: theme.expenseFill, fill: true, pointRadius: isCompactViewport ? 1.5 : 3, tension: 0.25 },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { boxWidth: isCompactViewport ? 10 : 12, padding: isCompactViewport ? 8 : 12, font: { size: legendFontSize } } },
+          tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${formatVnd(ctx.raw)}` } },
+        },
         scales: {
-          x: { grid: { display: false } },
-          y: { grid: { color: theme.grid }, ticks: { callback: (value) => formatVnd(value) } },
+          x: { grid: { display: false }, ticks: { maxTicksLimit: isCompactViewport ? 6 : 12, autoSkip: true, maxRotation: 0, font: { size: tickFontSize } } },
+          y: { grid: { color: theme.grid }, ticks: { maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: formatAxisVnd } },
         },
       },
     });
@@ -612,8 +639,8 @@ async function loadDashboard() {
   document.getElementById('kpiSave').textContent = `${data.kpi.savings_rate}%`;
   const olsBox = document.getElementById('olsComparison');
   if (olsBox && data.ml && data.ml.forecast) {
-    olsBox.textContent = `Tham chiếu hồi quy tuyến tính (OLS): ${formatVnd(data.ml.forecast.next_month_expense)} ` +
-      `(tin cậy ${(Number(data.ml.forecast.confidence) * 100).toFixed(1)}% — ${data.ml.forecast.explanation})`;
+    olsBox.textContent = `Ước tính tham chiếu theo xu hướng các tháng trước: ${formatVnd(data.ml.forecast.next_month_expense)} ` +
+      `(độ tin cậy ${(Number(data.ml.forecast.confidence) * 100).toFixed(1)}% — ${data.ml.forecast.explanation})`;
   }
   renderInsights(data.insights);
   renderCharts(data);
@@ -652,7 +679,7 @@ async function loadForecast() {
   body.replaceChildren();
   const layerLabels = { fixed: 'Cố định', variable: 'Biến đổi', seasonal: 'Mùa vụ' };
   if (!data.next_month.items.length) {
-    renderTableEmptyState(body, 7, 'bi-stars', 'Chưa đủ dữ liệu dự báo tháng tới', 'Hãy ghi nhận thêm giao dịch hoặc tạo khoản chi định kỳ để mô hình 3 lớp hoạt động.');
+    renderTableEmptyState(body, 7, 'bi-stars', 'Chưa đủ dữ liệu dự báo tháng tới', 'Hãy ghi nhận thêm giao dịch hoặc tạo khoản chi định kỳ để hệ thống ước tính chính xác hơn.');
     return;
   }
   data.next_month.items.forEach((item) => {
@@ -689,7 +716,7 @@ async function loadAnomalies() {
     const amt = row.insertCell();
     amt.className = 'text-end fw-semibold amount-expense';
     amt.textContent = formatVnd(alert.amount);
-    row.insertCell().textContent = `${Math.round(Number(alert.confidence) * 100)}% (z=${Number(alert.score).toFixed(1)})`;
+    row.insertCell().textContent = `${Math.round(Number(alert.confidence) * 100)}% (mức lệch ${Number(alert.score).toFixed(1)}x)`;
     row.insertCell().textContent = alert.reason;
     const feedback = row.insertCell();
     feedback.className = 'text-nowrap';
@@ -762,7 +789,7 @@ async function loadTransactions() {
         const categoryName = tx.category_name || 'Chưa phân loại';
         const conf = Number(tx.category_confidence) || 0;
         cat.textContent = tx.category_source === 'ML'
-          ? `${categoryName} • ML ${Math.round(conf * 100)}%`
+          ? `${categoryName} • Tự gợi ý (${Math.round(conf * 100)}%)`
           : (tx.category_source === 'Default' ? `${categoryName} • Mặc định` : categoryName);
         cat.title = tx.category_explanation || '';
       }
@@ -2203,9 +2230,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('recurringDate').value = today;
   updateExportLinks();
 
+  let chartResizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(chartResizeTimer);
+    chartResizeTimer = setTimeout(() => {
+      Object.values(chartInstances).forEach((chart) => {
+        if (chart && typeof chart.resize === 'function') chart.resize();
+      });
+    }, 150);
+  });
+
   try {
-    const payload = await requestJson('api/auth.php?action=me');
-    await showApp(payload);
+    const payload = await requestJson('api/auth.php?action=session');
+    if (payload && payload.authenticated && payload.user) {
+      await showApp(payload);
+    } else {
+      resetUiToLogin('');
+    }
   } catch {
     resetUiToLogin('');
   }
