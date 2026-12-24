@@ -22,13 +22,13 @@
   --bg-sidebar-hover: rgba(255, 255, 255, 0.08);
   --bg-sidebar-active: rgba(37, 99, 235, 0.24);
 
-  /* ---- Text & Ink Colors (WCAG AA compliant) ---- */
+  /* ---- Text & Ink Colors (WCAG AA/AAA verified on light & dark surfaces) ---- */
   --ink: #111827;
   --ink-secondary: #374151;
-  --muted: #526071;
+  --muted: #4b5563;
   --sidebar-ink: #f3f4f6;
-  --sidebar-muted: #9ca3af;
-  --sidebar-section: #94a3b8;
+  --sidebar-muted: #cbd5e1;
+  --sidebar-section: #a8b3c4;
 
   /* ---- Border Colors ---- */
   --line: #e2e8f0;

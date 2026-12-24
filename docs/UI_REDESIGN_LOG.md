@@ -11,9 +11,9 @@
 | Giai đoạn | Nội dung chính | Trạng thái | Commit |
 | :--- | :--- | :--- | :--- |
 | **GĐ 0** | Tạo nhánh `ui-redesign` và đẩy lên `origin/ui-redesign` | ✅ Hoàn tất | *(khởi tạo từ `2a537ed`)* |
-| **GĐ 1** | Font local (`Inter` + `Be Vietnam Pro`), vendor offline, Design Tokens, Typography & bỏ gradient/hiệu ứng thừa | ✅ Hoàn tất | `Phase 1 commit` |
-| **GĐ 2** | 6 nhóm Breakpoints (`320–1440+`), Container Queries cho `.app-main`, KPI/Topbar/`month-control`, safe-area & xoay ngang | ⬜ Chưa làm | — |
-| **GĐ 3** | Sidebar Drawer hoàn chỉnh (`Escape`, focus trap, khóa scroll, resize, `aria-*`), touch target ≥ 44px, A11y Auth tabs & contrast | ⬜ Chưa làm | — |
+| **GĐ 1** | Font local (`Inter` + `Be Vietnam Pro`), vendor offline, Design Tokens, Typography & bỏ gradient/hiệu ứng thừa | ✅ Hoàn tất | `cb445b8` |
+| **GĐ 2** | 6 nhóm Breakpoints (`320–1440+`), Container Queries cho `.app-main`, KPI/Topbar/`month-control`, safe-area & xoay ngang | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
+| **GĐ 3** | Sidebar Drawer hoàn chỉnh (`Escape`, focus trap, khóa scroll, resize, `aria-*`), touch target ≥ 44px, A11y Auth tabs & contrast | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
 | **GĐ 4** | Chuẩn hóa Form (label Admin & Account modal, bỏ `col-*` cứng & inline style, input states) + 5 Modal tối ưu mobile & upload preview | ⬜ Chưa làm | — |
 | **GĐ 5** | Bảng dữ liệu Mobile (sticky header, dạng card/ưu tiên cột cho 4 bảng nhiều cột, chống tràn text) | ⬜ Chưa làm | — |
 | **GĐ 6** | Chuẩn hóa Loading/Skeleton, Empty state, Error/Warning/Info hierarchy + đồng bộ màu Chart.js từ CSS tokens | ⬜ Chưa làm | — |
@@ -61,3 +61,45 @@
 - Sửa lưới form/modal & bỏ inline styles (GĐ 4).
 - Bảng mobile card/sticky (GĐ 5).
 - Skeleton/empty/alert & chart tokens trong JS (GĐ 6).
+
+### Giai đoạn 2 — Responsive 6 mốc, Container Queries, Safe Area & Xoay ngang (2026-12-24)
+
+**File mới tạo:**
+- `assets/css/responsive.css`:
+  - Thiết lập `container-type: inline-size; container-name: workspace;` trên `.app-main` (kèm fallback `@supports not`).
+  - Xây lưới thích ứng theo chiều rộng thực tế vùng làm việc (không phụ thuộc mù quáng vào viewport Bootstrap):
+    - `.kpi-grid-5`: 1 cột (`<376px`) → 2 cột (`376–679px`) → 3 cột (`680–979px`, tránh 5 cột chật trên laptop `1024–1219px`) → 5 cột (`>=980px`).
+    - `.kpi-grid-4`: 1 cột → 2 cột → 4 cột (`>=760px`).
+    - `.kpi-grid-6`: 1 cột → 2 cột → 3 cột (`600–1059px`) → 6 cột (`>=1060px`).
+    - `.charts-grid-top`, `.charts-grid-bottom`, `.split-grid-2`, `.split-grid-5-7`, `#walletCardsGrid`: tách 1/2/3 cột theo bề rộng thực tế của `workspace`.
+  - Bao phủ đầy đủ **6 nhóm breakpoint**: `320–375px`, `376–480px`, `481–767px`, `768–1023px`, `1024–1439px` (sidebar gọn `236px`), `1440px+` (sidebar `268px`).
+  - Nâng ngưỡng drawer sidebar từ `991.98px` lên `1023.98px` cho khớp nhóm `768–1023px` (tablet) và `1024–1439px` (laptop).
+  - Sửa Topbar & `month-control`: ở `<=480px` chuyển `#userTopbarTools` sang lưới 2 cột (ô tháng full-width dòng 1, 2 nút chia đều dòng 2 — không tràn ở `320px`); ở `<=375px` ẩn `#topbarSubtitle` cho gọn chiều cao.
+  - Bổ sung `env(safe-area-inset-*)` cho `.auth-shell`, `.app-topbar`, `.app-content`, `.app-sidebar`, `.sidebar-footer`.
+  - Xử lý xoay ngang / viewport chiều cao thấp (`max-height: 500px` & `orientation: landscape`): bỏ `sticky` trên topbar, thu gọn padding và chiều cao biểu đồ.
+
+**File đã chỉnh sửa:**
+- `index.html`:
+  - Nạp `assets/css/responsive.css` sau `style.css`.
+  - Đổi `d-lg-none` sang `.mobile-menu-toggle` và `.auth-mobile-brand` để khớp ngưỡng `1024px`.
+  - Gắn `.topbar-lead`, `.topbar-title-wrap`, `.topbar-tools` cho topbar.
+  - Thay các wrapper lưới KPI/Charts/Wallets/Planning/Forecast/Admin Overview sang các class Container Query (`.kpi-grid-*`, `.charts-grid-*`, `.split-grid-*`), giữ nguyên toàn bộ `id`, `name`, và logic JS.
+- `assets/css/style.css`:
+  - Gỡ 2 block `@media` cũ (`991.98px`, `575.98px`) đã được chuyển sang và mở rộng đầy đủ tại `assets/css/responsive.css`.
+
+### Giai đoạn 3 — Sidebar Drawer hoàn chỉnh & Accessibility (2026-12-24)
+
+**File đã chỉnh sửa:**
+- `index.html`:
+  - Auth tabs: bổ sung `aria-label` trên `tablist`; thêm `role="tab"`, `aria-selected`, `aria-controls`, `tabindex` cho `#showLoginTabBtn`/`#showRegisterTabBtn`; thêm `role="tabpanel"` & `aria-labelledby` cho `#loginForm`/`#registerForm`; thêm `aria-pressed="false"` cho `#toggleLoginPassword`.
+  - Sidebar & Mobile menu: bổ sung `aria-controls="appSidebar"` & `aria-expanded="false"` cho `#mobileMenuBtn` (bỏ `btn-sm` để đạt kích thước bấm ≥ 44×44px); thêm nút `#closeSidebarBtn` trong `.sidebar-brand`; thêm `aria-label` cho sidebar/nav và `aria-current="page"` cho mục đang chọn; đánh dấu `aria-hidden="true"` cho icon trang trí.
+- `assets/css/tokens.css`, `assets/css/style.css`, `assets/css/responsive.css`:
+  - Nâng độ tương phản chữ phụ: `--muted` (`#4b5563`), `--sidebar-muted` (`#cbd5e1`), `--sidebar-section` (`#a8b3c4`), và nút "Thoát" `.btn-outline-danger` trên nền sidebar tối.
+  - Thêm `body.drawer-open` để khóa cuộn nền khi mở drawer, `visibility: hidden` khi đóng để không bị Tab lạc vào sidebar ẩn.
+  - Tăng kích thước bấm chạm (`>= 44px`) trên `<= 1023.98px` cho `#mobileMenuBtn`, `#closeSidebarBtn`, `.sidebar-link`, `.auth-tab-btn`, `#toggleLoginPassword`, nút footer sidebar.
+  - Làm nổi bật rõ hơn mục active trong sidebar (thêm viền mảnh + chấm tròn chỉ thị bên phải ngoài nền và thanh trái).
+  - Bổ sung vòng focus bàn phím rõ ràng (`:focus-visible`) cho cả nền sáng và sidebar tối.
+- `assets/js/dashboard.js`:
+  - Viết hoàn chỉnh `openMobileSidebar()`, `closeMobileSidebar({ restoreFocus })`, `handleDrawerKeydown()` (đóng bằng `Escape`, focus trap `Tab`/`Shift+Tab` trong drawer, tự đóng khi resize vượt `>= 1024px`, tự đóng khi mở modal Tài khoản hoặc đăng xuất).
+  - Nâng cấp bộ chuyển tab đăng nhập/đăng ký cập nhật `aria-selected`, `tabindex` và hỗ trợ phím mũi tên trái/phải, `Home`/`End`.
+  - Cập nhật `aria-current="page"` trong `switchSection()` và `aria-pressed`/`aria-label` khi ẩn/hiện mật khẩu.

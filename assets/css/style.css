@@ -25,6 +25,22 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+body.drawer-open {
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* Global accessible keyboard focus indicator */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.app-sidebar :focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
 /* ---- Standardized Typography ---- */
 h1, h2, h3, h4, .h1, .h2, .h3, .h4, .h5, .h6 {
   font-family: var(--font-heading);
@@ -226,6 +242,26 @@ small,
   display: block;
 }
 
+.sidebar-close-btn {
+  display: none;
+  border: 1px solid var(--line-sidebar);
+  background: var(--bg-sidebar-subtle);
+  color: var(--sidebar-ink);
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  border-radius: var(--radius-md);
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.sidebar-close-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
 .brand-mark {
   width: 38px;
   height: 38px;
@@ -291,7 +327,18 @@ small,
   background: var(--bg-sidebar-active);
   color: #ffffff;
   font-weight: 600;
+  border: 1px solid rgba(147, 197, 253, 0.35);
   box-shadow: inset 3px 0 0 #60a5fa;
+}
+
+.sidebar-link.active::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: #93c5fd;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .sidebar-link.active i {
@@ -303,6 +350,18 @@ small,
   padding: var(--space-4);
   border-top: 1px solid var(--line-sidebar);
   background: #0d1320;
+}
+
+.sidebar-footer .btn-outline-danger {
+  color: #fca5a5;
+  border-color: rgba(252, 165, 165, 0.45);
+}
+
+.sidebar-footer .btn-outline-danger:hover,
+.sidebar-footer .btn-outline-danger:focus-visible {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
 }
 
 #currentUserEmail {
@@ -657,36 +716,11 @@ small,
   font-weight: 700;
 }
 
-/* ==================== EXISTING BASELINE RESPONSIVE (Expanded in Phase 2) ==================== */
-@media (max-width: 991.98px) {
-  .auth-card {
-    grid-template-columns: 1fr;
-    max-width: 480px;
-  }
-  .auth-brand-pane {
-    display: none;
-  }
-  .app-sidebar {
-    transform: translateX(-100%);
-  }
-  .app-sidebar.open {
-    transform: translateX(0);
-  }
-  .app-main {
-    margin-left: 0;
-  }
-  .app-topbar {
-    padding: var(--space-3) var(--space-4);
-  }
-  .app-content {
-    padding: var(--space-4);
-  }
-}
-
-@media (max-width: 575.98px) {
-  .chart-wrap { height: 230px; }
-  .chart-wrap-short { height: 210px; }
-  .table { min-width: 640px; }
+/* ==================== PRINT ==================== */
+@media print {
+  .app-sidebar, .app-topbar, .btn, form, .sidebar-backdrop { display: none !important; }
+  .app-main { margin-left: 0 !important; }
+  body { background: #fff; }
 }
 
 /* ==================== ACCESSIBILITY: REDUCED MOTION ==================== */
@@ -699,10 +733,4 @@ small,
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-@media print {
-  .app-sidebar, .app-topbar, .btn, form, .sidebar-backdrop { display: none !important; }
-  .app-main { margin-left: 0 !important; }
-  body { background: #fff; }
 }

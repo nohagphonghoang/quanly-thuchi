@@ -94,9 +94,100 @@ function clearElement(id) {
   if (el) el.replaceChildren();
 }
 
-function closeMobileSidebar() {
-  document.getElementById('appSidebar').classList.remove('open');
-  document.getElementById('sidebarBackdrop').classList.remove('show');
+const DESKTOP_SIDEBAR_MQ = window.matchMedia('(min-width: 1024px)');
+let lastFocusedBeforeDrawer = null;
+
+function getSidebarFocusableElements() {
+  const sidebar = document.getElementById('appSidebar');
+  if (!sidebar) return [];
+  return Array.from(
+    sidebar.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+  ).filter((el) => {
+    if (el.closest('[hidden]')) return false;
+    const style = window.getComputedStyle(el);
+    return style.display !== 'none' && style.visibility !== 'hidden' && el.offsetParent !== null;
+  });
+}
+
+function isMobileSidebarOpen() {
+  const sidebar = document.getElementById('appSidebar');
+  return Boolean(sidebar && sidebar.classList.contains('open'));
+}
+
+function openMobileSidebar() {
+  if (DESKTOP_SIDEBAR_MQ.matches) return;
+  const sidebar = document.getElementById('appSidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const menuBtn = document.getElementById('mobileMenuBtn');
+  if (!sidebar || !backdrop) return;
+
+  lastFocusedBeforeDrawer = document.activeElement instanceof HTMLElement ? document.activeElement : menuBtn;
+  sidebar.classList.add('open');
+  sidebar.setAttribute('role', 'dialog');
+  sidebar.setAttribute('aria-modal', 'true');
+  backdrop.classList.add('show');
+  backdrop.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('drawer-open');
+  if (menuBtn) menuBtn.setAttribute('aria-expanded', 'true');
+
+  requestAnimationFrame(() => {
+    const closeBtn = document.getElementById('closeSidebarBtn');
+    const focusables = getSidebarFocusableElements();
+    const target = (closeBtn && focusables.includes(closeBtn)) ? closeBtn : focusables[0];
+    if (target) target.focus();
+  });
+}
+
+function closeMobileSidebar(options = {}) {
+  const { restoreFocus = false } = options;
+  const sidebar = document.getElementById('appSidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const menuBtn = document.getElementById('mobileMenuBtn');
+  const wasOpen = isMobileSidebarOpen();
+
+  if (sidebar) {
+    sidebar.classList.remove('open');
+    sidebar.removeAttribute('role');
+    sidebar.removeAttribute('aria-modal');
+  }
+  if (backdrop) {
+    backdrop.classList.remove('show');
+    backdrop.setAttribute('aria-hidden', 'true');
+  }
+  document.body.classList.remove('drawer-open');
+  if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
+
+  if (wasOpen && restoreFocus) {
+    const returnEl = (lastFocusedBeforeDrawer && document.contains(lastFocusedBeforeDrawer) && lastFocusedBeforeDrawer.offsetParent !== null)
+      ? lastFocusedBeforeDrawer
+      : menuBtn;
+    if (returnEl && typeof returnEl.focus === 'function') {
+      returnEl.focus();
+    }
+  }
+  lastFocusedBeforeDrawer = null;
+}
+
+function handleDrawerKeydown(event) {
+  if (!isMobileSidebarOpen()) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeMobileSidebar({ restoreFocus: true });
+    return;
+  }
+  if (event.key === 'Tab') {
+    const focusables = getSidebarFocusableElements();
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 }
 
 function switchSection(sectionKey) {
@@ -105,17 +196,24 @@ function switchSection(sectionKey) {
     sec.hidden = sec.id !== `sec-${sectionKey}`;
   });
   document.querySelectorAll('.sidebar-link').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.section === sectionKey);
+    const isActive = btn.dataset.section === sectionKey;
+    btn.classList.toggle('active', isActive);
+    if (isActive) {
+      btn.setAttribute('aria-current', 'page');
+    } else {
+      btn.removeAttribute('aria-current');
+    }
   });
   const meta = SECTION_META[sectionKey];
   if (meta) {
     document.getElementById('topbarTitle').textContent = meta.title;
     document.getElementById('topbarSubtitle').textContent = meta.subtitle;
   }
-  closeMobileSidebar();
+  closeMobileSidebar({ restoreFocus: false });
 }
 
 function resetUiToLogin(message = '', type = 'info') {
+  closeMobileSidebar({ restoreFocus: false });
   appState.user = null;
   appState.permissions = [];
   appState.csrfToken = '';
@@ -1228,35 +1326,81 @@ async function showApp(payload) {
 }
 
 function bindEvents() {
-  // Auth Tab Switcher & Password Toggle
-  document.getElementById('showLoginTabBtn').addEventListener('click', () => {
-    document.getElementById('showLoginTabBtn').classList.add('active');
-    document.getElementById('showRegisterTabBtn').classList.remove('active');
-    document.getElementById('loginForm').hidden = false;
-    document.getElementById('registerForm').hidden = true;
+  // Auth Tab Switcher & Password Toggle (ARIA tablist + keyboard arrows)
+  const loginTabBtn = document.getElementById('showLoginTabBtn');
+  const registerTabBtn = document.getElementById('showRegisterTabBtn');
+  const setAuthTab = (tabName, focusTab = false) => {
+    const isLogin = tabName === 'login';
+    loginTabBtn.classList.toggle('active', isLogin);
+    loginTabBtn.setAttribute('aria-selected', String(isLogin));
+    loginTabBtn.tabIndex = isLogin ? 0 : -1;
+
+    registerTabBtn.classList.toggle('active', !isLogin);
+    registerTabBtn.setAttribute('aria-selected', String(!isLogin));
+    registerTabBtn.tabIndex = isLogin ? -1 : 0;
+
+    document.getElementById('loginForm').hidden = !isLogin;
+    document.getElementById('registerForm').hidden = isLogin;
     setAuthAlert('');
+    if (focusTab) (isLogin ? loginTabBtn : registerTabBtn).focus();
+  };
+
+  loginTabBtn.addEventListener('click', () => setAuthTab('login'));
+  registerTabBtn.addEventListener('click', () => setAuthTab('register'));
+  [loginTabBtn, registerTabBtn].forEach((tabBtn) => {
+    tabBtn.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setAuthTab(tabBtn === loginTabBtn ? 'register' : 'login', true);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        setAuthTab('login', true);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        setAuthTab('register', true);
+      }
+    });
   });
-  document.getElementById('showRegisterTabBtn').addEventListener('click', () => {
-    document.getElementById('showRegisterTabBtn').classList.add('active');
-    document.getElementById('showLoginTabBtn').classList.remove('active');
-    document.getElementById('loginForm').hidden = true;
-    document.getElementById('registerForm').hidden = false;
-    setAuthAlert('');
-  });
+
   document.getElementById('toggleLoginPassword').addEventListener('click', () => {
     const input = document.getElementById('loginPassword');
-    const icon = document.querySelector('#toggleLoginPassword i');
+    const toggleBtn = document.getElementById('toggleLoginPassword');
+    const icon = toggleBtn.querySelector('i');
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
     icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+    toggleBtn.setAttribute('aria-pressed', String(show));
+    toggleBtn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
   });
 
-  // Mobile sidebar
+  // Mobile sidebar drawer (ARIA + focus trap + Escape + scroll lock + resize sync)
   document.getElementById('mobileMenuBtn').addEventListener('click', () => {
-    document.getElementById('appSidebar').classList.toggle('open');
-    document.getElementById('sidebarBackdrop').classList.toggle('show');
+    if (isMobileSidebarOpen()) {
+      closeMobileSidebar({ restoreFocus: true });
+    } else {
+      openMobileSidebar();
+    }
   });
-  document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
+  const closeSidebarBtn = document.getElementById('closeSidebarBtn');
+  if (closeSidebarBtn) {
+    closeSidebarBtn.addEventListener('click', () => closeMobileSidebar({ restoreFocus: true }));
+  }
+  const accountBtn = document.getElementById('accountButton');
+  if (accountBtn) {
+    accountBtn.addEventListener('click', () => closeMobileSidebar({ restoreFocus: false }));
+  }
+  document.getElementById('sidebarBackdrop').addEventListener('click', () => closeMobileSidebar({ restoreFocus: true }));
+  document.addEventListener('keydown', handleDrawerKeydown);
+  const handleSidebarMediaChange = (event) => {
+    if (event.matches && isMobileSidebarOpen()) {
+      closeMobileSidebar({ restoreFocus: false });
+    }
+  };
+  if (typeof DESKTOP_SIDEBAR_MQ.addEventListener === 'function') {
+    DESKTOP_SIDEBAR_MQ.addEventListener('change', handleSidebarMediaChange);
+  } else if (typeof DESKTOP_SIDEBAR_MQ.addListener === 'function') {
+    DESKTOP_SIDEBAR_MQ.addListener(handleSidebarMediaChange);
+  }
   document.querySelectorAll('.sidebar-link').forEach((btn) => {
     btn.addEventListener('click', () => switchSection(btn.dataset.section));
   });

@@ -9,6 +9,7 @@
   <link href="assets/css/fonts.css" rel="stylesheet">
   <link href="assets/css/tokens.css" rel="stylesheet">
   <link href="assets/css/style.css" rel="stylesheet">
+  <link href="assets/css/responsive.css" rel="stylesheet">
   <script src="assets/vendor/chartjs/chart.umd.min.js" defer></script>
   <script src="assets/js/dashboard.js" defer></script>
 </head>
@@ -48,19 +49,19 @@
     </aside>
 
     <div class="auth-form-pane">
-      <div class="mb-3 d-lg-none">
+      <div class="mb-3 auth-mobile-brand">
         <span class="badge text-bg-primary mb-2">FinGuard</span>
         <h1 class="h4 fw-bold mb-0">Quản lý thu chi cá nhân</h1>
       </div>
 
-      <div class="auth-tabs" role="tablist">
-        <button id="showLoginTabBtn" class="auth-tab-btn active" type="button">Đăng nhập</button>
-        <button id="showRegisterTabBtn" class="auth-tab-btn" type="button">Đăng ký tài khoản</button>
+      <div class="auth-tabs" role="tablist" aria-label="Chọn đăng nhập hoặc đăng ký">
+        <button id="showLoginTabBtn" class="auth-tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="loginForm" tabindex="0">Đăng nhập</button>
+        <button id="showRegisterTabBtn" class="auth-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="registerForm" tabindex="-1">Đăng ký tài khoản</button>
       </div>
 
       <div id="authAlert" class="alert d-none py-2 small mb-3" role="status" aria-live="polite"></div>
 
-      <form id="loginForm">
+      <form id="loginForm" role="tabpanel" aria-labelledby="showLoginTabBtn">
         <h2 class="h5 fw-bold mb-1">Chào mừng trở lại</h2>
         <p class="small text-secondary mb-3">Nhập email và mật khẩu để vào không gian làm việc của bạn.</p>
         <div class="mb-3">
@@ -75,7 +76,7 @@
           <div class="input-group">
             <span class="input-group-text bg-white"><i class="bi bi-key text-secondary"></i></span>
             <input id="loginPassword" name="password" type="password" class="form-control" placeholder="••••••••" autocomplete="current-password" required>
-            <button id="toggleLoginPassword" class="btn btn-outline-secondary" type="button" aria-label="Hiện hoặc ẩn mật khẩu"><i class="bi bi-eye"></i></button>
+            <button id="toggleLoginPassword" class="btn btn-outline-secondary" type="button" aria-label="Hiện mật khẩu" aria-pressed="false"><i class="bi bi-eye"></i></button>
           </div>
         </div>
         <button id="loginSubmitBtn" class="btn btn-primary w-100 py-2" type="submit">
@@ -83,7 +84,7 @@
         </button>
       </form>
 
-      <form id="registerForm" hidden>
+      <form id="registerForm" role="tabpanel" aria-labelledby="showRegisterTabBtn" hidden>
         <h2 class="h5 fw-bold mb-1">Tạo tài khoản Người dùng</h2>
         <p class="small text-secondary mb-3">Hệ thống tự khởi tạo sẵn ví Tiền mặt và Ngân hàng cho tài khoản mới.</p>
         <div class="mb-2">
@@ -108,37 +109,40 @@
 
 <!-- ==================== APP SHELL ==================== -->
 <div id="appPanel" class="app-shell" hidden>
-  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-  <aside id="appSidebar" class="app-sidebar">
+  <aside id="appSidebar" class="app-sidebar" aria-label="Điều hướng chính">
     <div class="sidebar-brand">
-      <div class="brand-mark"><i class="bi bi-wallet2"></i></div>
-      <div class="min-w-0">
+      <div class="brand-mark" aria-hidden="true"><i class="bi bi-wallet2"></i></div>
+      <div class="min-w-0 flex-grow-1">
         <div class="fw-bold text-white lh-sm">FinGuard</div>
         <small id="sidebarRoleSubtitle" class="text-secondary">Tài chính cá nhân</small>
       </div>
+      <button id="closeSidebarBtn" class="sidebar-close-btn" type="button" aria-label="Đóng menu điều hướng">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
     </div>
 
     <!-- User Navigation -->
-    <nav id="userSidebarNav" class="sidebar-nav" hidden>
+    <nav id="userSidebarNav" class="sidebar-nav" aria-label="Menu người dùng" hidden>
       <div class="sidebar-section-label">Tài chính cá nhân</div>
-      <button class="sidebar-link active" data-section="userOverview" type="button"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></button>
-      <button class="sidebar-link" data-section="userTransactions" type="button"><i class="bi bi-arrow-left-right"></i><span>Sổ giao dịch</span></button>
-      <button class="sidebar-link" data-section="userInvoices" type="button"><i class="bi bi-receipt-cutoff"></i><span>Đối soát hóa đơn</span></button>
+      <button class="sidebar-link active" data-section="userOverview" type="button" aria-current="page"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Tổng quan</span></button>
+      <button class="sidebar-link" data-section="userTransactions" type="button"><i class="bi bi-arrow-left-right" aria-hidden="true"></i><span>Sổ giao dịch</span></button>
+      <button class="sidebar-link" data-section="userInvoices" type="button"><i class="bi bi-receipt-cutoff" aria-hidden="true"></i><span>Đối soát hóa đơn</span></button>
       <div class="sidebar-section-label mt-2">Hoạch định &amp; ML</div>
-      <button class="sidebar-link" data-section="userWallets" type="button"><i class="bi bi-credit-card-2-front"></i><span>Ví &amp; Chuyển tiền</span></button>
-      <button class="sidebar-link" data-section="userPlanning" type="button"><i class="bi bi-sliders"></i><span>Ngân sách &amp; Kế hoạch</span></button>
-      <button class="sidebar-link" data-section="userForecastMl" type="button"><i class="bi bi-stars"></i><span>Dự báo &amp; ML</span></button>
+      <button class="sidebar-link" data-section="userWallets" type="button"><i class="bi bi-credit-card-2-front" aria-hidden="true"></i><span>Ví &amp; Chuyển tiền</span></button>
+      <button class="sidebar-link" data-section="userPlanning" type="button"><i class="bi bi-sliders" aria-hidden="true"></i><span>Ngân sách &amp; Kế hoạch</span></button>
+      <button class="sidebar-link" data-section="userForecastMl" type="button"><i class="bi bi-stars" aria-hidden="true"></i><span>Dự báo &amp; ML</span></button>
     </nav>
 
     <!-- Admin Navigation -->
-    <nav id="adminSidebarNav" class="sidebar-nav" hidden>
+    <nav id="adminSidebarNav" class="sidebar-nav" aria-label="Menu quản trị" hidden>
       <div class="sidebar-section-label">Quản trị hệ thống</div>
-      <button class="sidebar-link active" data-section="adminOverview" type="button"><i class="bi bi-speedometer2"></i><span>Tổng quan hệ thống</span></button>
-      <button class="sidebar-link" data-section="adminUsers" type="button"><i class="bi bi-people"></i><span>Tài khoản &amp; Vai trò</span></button>
-      <button class="sidebar-link" data-section="adminCategories" type="button"><i class="bi bi-tags"></i><span>Danh mục chuẩn</span></button>
-      <button class="sidebar-link" data-section="adminMl" type="button"><i class="bi bi-cpu"></i><span>Mô hình ML &amp; Nhãn</span></button>
-      <button class="sidebar-link" data-section="adminLogs" type="button"><i class="bi bi-journal-text"></i><span>Nhật ký &amp; Lỗi</span></button>
+      <button class="sidebar-link active" data-section="adminOverview" type="button" aria-current="page"><i class="bi bi-speedometer2" aria-hidden="true"></i><span>Tổng quan hệ thống</span></button>
+      <button class="sidebar-link" data-section="adminUsers" type="button"><i class="bi bi-people" aria-hidden="true"></i><span>Tài khoản &amp; Vai trò</span></button>
+      <button class="sidebar-link" data-section="adminCategories" type="button"><i class="bi bi-tags" aria-hidden="true"></i><span>Danh mục chuẩn</span></button>
+      <button class="sidebar-link" data-section="adminMl" type="button"><i class="bi bi-cpu" aria-hidden="true"></i><span>Mô hình ML &amp; Nhãn</span></button>
+      <button class="sidebar-link" data-section="adminLogs" type="button"><i class="bi bi-journal-text" aria-hidden="true"></i><span>Nhật ký &amp; Lỗi</span></button>
     </nav>
 
     <div class="sidebar-footer">
@@ -163,18 +167,18 @@
 
   <div class="app-main">
     <header class="app-topbar">
-      <div class="d-flex align-items-center gap-2">
-        <button id="mobileMenuBtn" class="btn btn-outline-secondary btn-sm d-lg-none" type="button" aria-label="Mở menu">
-          <i class="bi bi-list fs-5"></i>
+      <div class="topbar-lead">
+        <button id="mobileMenuBtn" class="btn btn-outline-secondary mobile-menu-toggle" type="button" aria-label="Mở menu điều hướng" aria-controls="appSidebar" aria-expanded="false">
+          <i class="bi bi-list fs-5" aria-hidden="true"></i>
         </button>
-        <div>
-          <h1 id="topbarTitle" class="h5 fw-bold mb-0">Tổng quan</h1>
-          <div id="topbarSubtitle" class="small text-secondary">Dữ liệu thuộc quyền sở hữu của tài khoản đang đăng nhập</div>
+        <div class="topbar-title-wrap">
+          <h1 id="topbarTitle" class="h5 fw-bold mb-0 text-truncate">Tổng quan</h1>
+          <div id="topbarSubtitle" class="small text-secondary text-truncate">Dữ liệu thuộc quyền sở hữu của tài khoản đang đăng nhập</div>
         </div>
       </div>
 
       <!-- User Topbar Controls -->
-      <div id="userTopbarTools" class="d-flex flex-wrap align-items-center gap-2" hidden>
+      <div id="userTopbarTools" class="topbar-tools" hidden>
         <label class="visually-hidden" for="monthFilter">Tháng báo cáo</label>
         <input type="month" id="monthFilter" class="form-control form-control-sm month-control">
         <button id="quickAddTxBtn" class="btn btn-primary btn-sm" type="button">
@@ -197,7 +201,7 @@
       </div>
 
       <!-- Admin Topbar Controls -->
-      <div id="adminTopbarTools" class="d-flex align-items-center gap-2" hidden>
+      <div id="adminTopbarTools" class="topbar-tools" hidden>
         <span class="badge rounded-pill text-bg-light border text-secondary">
           <i class="bi bi-shield-lock me-1 text-primary"></i>Chế độ ẩn danh (Least Privilege)
         </span>
@@ -217,36 +221,36 @@
         <section id="sec-userOverview" class="workspace-section">
           <div id="insightBox" class="insight-banner mb-3" role="status" aria-live="polite">Đang tải phân tích tài chính...</div>
 
-          <div class="row g-3 mb-4">
-            <div class="col-6 col-xl">
+          <div class="kpi-grid kpi-grid-5 mb-4">
+            <div>
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Tổng thu kỳ</span><span class="kpi-icon income"><i class="bi bi-arrow-down-left"></i></span></div>
                 <div id="kpiThu" class="kpi-value amount-income">0 đ</div>
                 <div class="kpi-sub">Không gồm chuyển ví</div>
               </article>
             </div>
-            <div class="col-6 col-xl">
+            <div>
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Tổng chi kỳ</span><span class="kpi-icon expense"><i class="bi bi-arrow-up-right"></i></span></div>
                 <div id="kpiChi" class="kpi-value amount-expense">0 đ</div>
                 <div class="kpi-sub">Chi tiêu thực tế trong kỳ</div>
               </article>
             </div>
-            <div class="col-6 col-xl">
+            <div>
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Số dư ròng kỳ</span><span class="kpi-icon balance"><i class="bi bi-bank"></i></span></div>
                 <div id="kpiDu" class="kpi-value">0 đ</div>
                 <div id="kpiWalletBalance" class="kpi-sub">Tổng số dư ví: 0 đ</div>
               </article>
             </div>
-            <div class="col-6 col-xl">
+            <div>
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Tỷ lệ tiết kiệm</span><span class="kpi-icon saving"><i class="bi bi-piggy-bank"></i></span></div>
                 <div id="kpiSave" class="kpi-value">0%</div>
                 <div class="kpi-sub">Số dư ròng / Tổng thu</div>
               </article>
             </div>
-            <div class="col-12 col-xl">
+            <div>
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Dự báo chi tháng sau</span><span class="kpi-icon balance"><i class="bi bi-stars"></i></span></div>
                 <div id="kpiForecast" class="kpi-value">0 đ</div>
@@ -255,8 +259,8 @@
             </div>
           </div>
 
-          <div class="row g-3">
-            <div class="col-12 col-xl-7">
+          <div class="charts-grid-top mb-3">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title">Xu hướng thu, chi &amp; số dư ròng (6 tháng)</h2>
@@ -265,7 +269,7 @@
                 </div>
               </article>
             </div>
-            <div class="col-12 col-xl-5">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title">Cơ cấu chi tiêu theo danh mục</h2>
@@ -274,7 +278,9 @@
                 </div>
               </article>
             </div>
-            <div class="col-12 col-xl-6">
+          </div>
+          <div class="charts-grid-bottom">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title">Tiến độ sử dụng ngân sách</h2>
@@ -283,7 +289,7 @@
                 </div>
               </article>
             </div>
-            <div class="col-12 col-xl-6">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title">Dòng tiền theo ngày</h2>
@@ -368,8 +374,8 @@
         <!-- SECTION: WALLETS & TRANSFER -->
         <section id="sec-userWallets" class="workspace-section" hidden>
           <div id="walletCardsGrid" class="row g-3 mb-3"></div>
-          <div class="row g-3">
-            <div class="col-12 col-lg-5">
+          <div class="split-grid split-grid-5-7">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-1">Thêm ví / tài khoản mới</h2>
@@ -383,7 +389,7 @@
                 </div>
               </article>
             </div>
-            <div class="col-12 col-lg-7">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-1">Chuyển tiền nội bộ giữa 2 ví</h2>
@@ -404,8 +410,8 @@
 
         <!-- SECTION: PLANNING (BUDGETS, RECURRING, GOALS, CATEGORIES, TAGS) -->
         <section id="sec-userPlanning" class="workspace-section" hidden>
-          <div class="row g-3">
-            <div class="col-12 col-lg-6">
+          <div class="split-grid split-grid-2">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-2">Ngân sách tháng</h2>
@@ -420,7 +426,7 @@
               </article>
             </div>
 
-            <div class="col-12 col-lg-6">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-2">Khoản chi định kỳ</h2>
@@ -437,7 +443,7 @@
               </article>
             </div>
 
-            <div class="col-12 col-lg-6">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-2">Mục tiêu tiết kiệm</h2>
@@ -452,7 +458,7 @@
               </article>
             </div>
 
-            <div class="col-12 col-lg-6">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-2">Danh mục thu chi &amp; Thẻ (Tags)</h2>
@@ -478,11 +484,11 @@
 
         <!-- SECTION: FORECAST & ML -->
         <section id="sec-userForecastMl" class="workspace-section" hidden>
-          <div class="row g-3 mb-3">
-            <div class="col-6 col-xl-3"><div class="kpi-card"><div class="kpi-label">Đã chi kỳ này</div><div id="fcAlreadySpent" class="kpi-value">0 đ</div></div></div>
-            <div class="col-6 col-xl-3"><div class="kpi-card"><div class="kpi-label">Dự kiến còn lại</div><div id="fcRemaining" class="kpi-value">0 đ</div></div></div>
-            <div class="col-6 col-xl-3"><div class="kpi-card"><div class="kpi-label">Ước tính cuối kỳ</div><div id="fcEstimated" class="kpi-value">0 đ</div><div id="fcStatusBadge" class="kpi-sub">—</div></div></div>
-            <div class="col-6 col-xl-3"><div class="kpi-card"><div class="kpi-label">Dự báo tháng tới (3 lớp)</div><div id="fcNextTotal" class="kpi-value text-primary">0 đ</div><div id="fcNextRange" class="kpi-sub">—</div></div></div>
+          <div class="kpi-grid kpi-grid-4 mb-3">
+            <div><div class="kpi-card"><div class="kpi-label">Đã chi kỳ này</div><div id="fcAlreadySpent" class="kpi-value">0 đ</div></div></div>
+            <div><div class="kpi-card"><div class="kpi-label">Dự kiến còn lại</div><div id="fcRemaining" class="kpi-value">0 đ</div></div></div>
+            <div><div class="kpi-card"><div class="kpi-label">Ước tính cuối kỳ</div><div id="fcEstimated" class="kpi-value">0 đ</div><div id="fcStatusBadge" class="kpi-sub">—</div></div></div>
+            <div><div class="kpi-card"><div class="kpi-label">Dự báo tháng tới (3 lớp)</div><div id="fcNextTotal" class="kpi-value text-primary">0 đ</div><div id="fcNextRange" class="kpi-sub">—</div></div></div>
           </div>
 
           <article class="card surface-card mb-3">
@@ -499,8 +505,8 @@
             </div>
           </article>
 
-          <div class="row g-3">
-            <div class="col-12 col-xl-5">
+          <div class="split-grid split-grid-5-7">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-1">Mô phỏng giảm chi (What-if)</h2>
@@ -515,7 +521,7 @@
                 </div>
               </article>
             </div>
-            <div class="col-12 col-xl-7">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-1">Cảnh báo chi tiêu bất thường</h2>
@@ -537,17 +543,17 @@
       <div id="adminWorkspace" hidden>
         <!-- ADMIN: OVERVIEW -->
         <section id="sec-adminOverview" class="workspace-section">
-          <div class="row g-3 mb-4">
-            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Tổng tài khoản</div><div id="adminKpiUsers" class="kpi-value">0</div></div></div>
-            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Đang hoạt động</div><div id="adminKpiActive" class="kpi-value amount-income">0</div></div></div>
-            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Giao dịch 30 ngày</div><div id="adminKpiTx30d" class="kpi-value">0</div></div></div>
-            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Cảnh báo chờ duyệt</div><div id="adminKpiAnom" class="kpi-value text-warning">0</div></div></div>
-            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Lỗi nhập liệu 30d</div><div id="adminKpiErrors" class="kpi-value amount-expense">0</div></div></div>
-            <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Nhãn ML chuẩn</div><div id="adminKpiLabels" class="kpi-value text-primary">0</div></div></div>
+          <div class="kpi-grid kpi-grid-6 mb-4">
+            <div><div class="kpi-card"><div class="kpi-label">Tổng tài khoản</div><div id="adminKpiUsers" class="kpi-value">0</div></div></div>
+            <div><div class="kpi-card"><div class="kpi-label">Đang hoạt động</div><div id="adminKpiActive" class="kpi-value amount-income">0</div></div></div>
+            <div><div class="kpi-card"><div class="kpi-label">Giao dịch 30 ngày</div><div id="adminKpiTx30d" class="kpi-value">0</div></div></div>
+            <div><div class="kpi-card"><div class="kpi-label">Cảnh báo chờ duyệt</div><div id="adminKpiAnom" class="kpi-value text-warning">0</div></div></div>
+            <div><div class="kpi-card"><div class="kpi-label">Lỗi nhập liệu 30d</div><div id="adminKpiErrors" class="kpi-value amount-expense">0</div></div></div>
+            <div><div class="kpi-card"><div class="kpi-label">Nhãn ML chuẩn</div><div id="adminKpiLabels" class="kpi-value text-primary">0</div></div></div>
           </div>
 
-          <div class="row g-3">
-            <div class="col-12 col-lg-6">
+          <div class="split-grid split-grid-2">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-1">Chi tiêu toàn hệ thống (Ẩn danh theo danh mục chuẩn)</h2>
@@ -556,7 +562,7 @@
                 </div>
               </article>
             </div>
-            <div class="col-12 col-lg-6">
+            <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-1">Phiên bản mô hình Machine Learning</h2>
