@@ -63,19 +63,23 @@
   --wallet-ewallet: #6d28d9;
   --wallet-other: #475569;
 
-  /* ---- Chart Palette Tokens (for Phase 6 JS sync) ---- */
+  /* ---- Chart Palette Tokens (consumed dynamically by dashboard.js) ---- */
   --chart-income: #047857;
-  --chart-expense: #dc2626;
+  --chart-income-fill: rgba(4, 120, 87, 0.1);
+  --chart-expense: #b91c1c;
+  --chart-expense-fill: rgba(185, 28, 28, 0.1);
   --chart-balance: #1d4ed8;
-  --chart-warning: #d97706;
+  --chart-warning: #b45309;
   --chart-grid: #e2e8f0;
-  --chart-axis: #526071;
+  --chart-axis: #4b5563;
+  --chart-surface: #ffffff;
   --chart-cat-1: #1d4ed8;
   --chart-cat-2: #047857;
-  --chart-cat-3: #d97706;
-  --chart-cat-4: #dc2626;
+  --chart-cat-3: #b45309;
+  --chart-cat-4: #b91c1c;
   --chart-cat-5: #6d28d9;
   --chart-cat-6: #0f766e;
+  --chart-cat-7: #475569;
 
   /* ---- Typography Families ---- */
   --font-ui: "Inter", "Be Vietnam Pro", Arial, sans-serif;

@@ -15,8 +15,8 @@
 | **GĐ 2** | 6 nhóm Breakpoints (`320–1440+`), Container Queries cho `.app-main`, KPI/Topbar/`month-control`, safe-area & xoay ngang | ✅ Hoàn tất | `a62e0a5` |
 | **GĐ 3** | Sidebar Drawer hoàn chỉnh (`Escape`, focus trap, khóa scroll, resize, `aria-*`), touch target ≥ 44px, A11y Auth tabs & contrast | ✅ Hoàn tất | `a62e0a5` |
 | **GĐ 4** | Chuẩn hóa Form (label Admin & Account modal, bỏ `col-*` cứng & inline style, input states) + 5 Modal tối ưu mobile & upload preview | ✅ Hoàn tất | `c936992` |
-| **GĐ 5** | Bảng dữ liệu Mobile (sticky header, dạng card/ưu tiên cột cho 4 bảng nhiều cột, chống tràn text) | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
-| **GĐ 6** | Chuẩn hóa Loading/Skeleton, Empty state, Error/Warning/Info hierarchy + đồng bộ màu Chart.js từ CSS tokens | ⬜ Chưa làm | — |
+| **GĐ 5** | Bảng dữ liệu Mobile (sticky header, dạng card/ưu tiên cột cho 4 bảng nhiều cột, chống tràn text) | ✅ Hoàn tất | `a2cc449` |
+| **GĐ 6** | Chuẩn hóa Loading/Skeleton, Empty state, Error/Warning/Info hierarchy + đồng bộ màu Chart.js từ CSS tokens | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
 | **GĐ 7** | Kiểm thử toàn diện `320px–1440px+` (6 trang User + 5 trang Admin + 5 Modal + offline font) & Merge `ui-redesign` → `main` | ⬜ Chưa làm | — |
 
 ---
@@ -137,3 +137,19 @@
   - Ở `320–375px`: nút thao tác trong thẻ chuyển full-width cao ≥ `44px` đạt chuẩn chạm.
 - `assets/js/dashboard.js`:
   - Thêm hàm dùng chung `applyResponsiveTableLabels(tbody)` tự đồng bộ `data-label`, `cell-primary`, `cell-low`, `cell-actions`, `cell-wrap` và `table-empty-row` từ `<thead>` cho toàn bộ 15 bảng mỗi khi render dữ liệu.
+
+### Giai đoạn 6 — Trạng thái Loading/Skeleton, Empty State, Alert Hierarchy & Chart Tokens (2026-12-24)
+
+**File đã chỉnh sửa:**
+- `assets/css/tokens.css`:
+  - Hoàn thiện bộ biến màu Chart (`--chart-income-fill`, `--chart-expense-fill`, `--chart-surface`, `--chart-cat-1..7`).
+- `assets/css/style.css`:
+  - Xây dựng phân cấp thông báo `.app-alert` rõ ràng cho 4 mức độ: `danger` (Lỗi nghiêm trọng), `warning` (Cảnh báo), `info` (Thông tin), `success` (Thành công) với viền trái 4px, icon riêng, tiêu đề phân cấp và nút đóng.
+  - Chuẩn hóa huy hiệu trạng thái `.status-badge` (`status-success`, `status-warning`, `status-danger`, `status-info`, `status-neutral`) dùng 100% biến màu token thay vì màu Bootstrap rời rạc.
+  - Thêm hệ thống **Skeleton loader** (`.skeleton`, `.skeleton-line`, `.skeleton-row-wrap`) tự tắt animation khi bật `prefers-reduced-motion`.
+  - Thêm component **Empty State** chuyên dụng (`.empty-state`, `.empty-state-compact`, `.chart-empty-overlay`) và `.btn-spinner`.
+- `assets/js/dashboard.js`:
+  - Xóa mảng màu `palette` và toàn bộ màu hard-code trong `renderCharts()` → thay bằng `getChartTheme()` đọc động từ CSS Tokens (`getComputedStyle`) kèm font `Inter` chuẩn.
+  - Nâng cấp `setAuthAlert`, `setError`, `setSuccess` bằng `renderStructuredAlert()` có phân cấp tiêu đề, icon và nút đóng.
+  - Thêm `setButtonLoading(btn, isLoading, text)` có spinner inline và áp dụng cho Đăng nhập, Đăng ký, Upload CSV/JSON/OCR và nút Làm mới Admin.
+  - Thêm `renderTableSkeleton()` khi tải dữ liệu User/Admin workspace và `createEmptyStateNode()` / `renderTableEmptyState()` / `setChartEmpty()` cho **toàn bộ 4 biểu đồ Dashboard, Ví, 5 khối Planning, Giao dịch, Hóa đơn, Dự báo, Bất thường và 7 bảng Admin**.
