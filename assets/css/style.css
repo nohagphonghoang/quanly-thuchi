@@ -463,10 +463,13 @@ small,
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .surface-card .card-body {
   padding: var(--space-5);
+  min-width: 0;
 }
 
 .kpi-card {
@@ -778,10 +781,20 @@ small,
   flex-shrink: 0;
 }
 
-/* ==================== CHARTS ==================== */
+/* ==================== CHARTS (320px Canvas Overflow Guard) ==================== */
 .chart-wrap {
   height: 275px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   position: relative;
+  overflow: hidden;
+}
+
+.chart-wrap canvas {
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
 }
 
 .chart-wrap-short {

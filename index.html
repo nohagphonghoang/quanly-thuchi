@@ -6,12 +6,12 @@
   <title>FinGuard — Quản lý thu chi &amp; phân tích tài chính</title>
   <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
   <link href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="assets/css/fonts.css?v=20261224" rel="stylesheet">
-  <link href="assets/css/tokens.css?v=20261224" rel="stylesheet">
-  <link href="assets/css/style.css?v=20261224" rel="stylesheet">
-  <link href="assets/css/responsive.css?v=20261224" rel="stylesheet">
+  <link href="assets/css/fonts.css?v=20261224-2" rel="stylesheet">
+  <link href="assets/css/tokens.css?v=20261224-2" rel="stylesheet">
+  <link href="assets/css/style.css?v=20261224-2" rel="stylesheet">
+  <link href="assets/css/responsive.css?v=20261224-2" rel="stylesheet">
   <script src="assets/vendor/chartjs/chart.umd.min.js" defer></script>
-  <script src="assets/js/dashboard.js?v=20261224" defer></script>
+  <script src="assets/js/dashboard.js?v=20261224-2" defer></script>
 </head>
 <body>
 
@@ -26,25 +26,25 @@
         </div>
         <h1 class="h2 fw-bold mt-4 mb-2">Kiểm soát dòng tiền thông minh &amp; an toàn</h1>
         <p class="auth-brand-lead mb-0">
-          Theo dõi thu chi đa ví, đối soát hóa đơn OCR, dự báo chi tiêu 3 lớp và phát hiện bất thường bằng Machine Learning.
+          Theo dõi thu chi đa ví, quét hóa đơn tự động, dự báo chi tiêu và cảnh báo khoản chi đột biến.
         </p>
         <ul class="auth-feature-list">
           <li>
             <span class="auth-feature-icon"><i class="bi bi-lock"></i></span>
-            <div><strong class="d-block text-white">Phân quyền Least Privilege</strong>Tách biệt hoàn toàn dữ liệu cá nhân của Người dùng và bảng điều hành ẩn danh của Quản trị viên.</div>
+            <div><strong class="d-block text-white">Riêng tư &amp; bảo mật tài khoản</strong>Dữ liệu thu chi cá nhân được tách biệt an toàn, chỉ riêng bạn có quyền xem và quản lý.</div>
           </li>
           <li>
             <span class="auth-feature-icon"><i class="bi bi-graph-up-arrow"></i></span>
-            <div><strong class="d-block text-white">Dự báo 3 lớp &amp; Mô phỏng What-if</strong>Kết hợp chi định kỳ, xu hướng 6 tháng và biến động mùa vụ kèm khoảng tin cậy minh bạch.</div>
+            <div><strong class="d-block text-white">Dự báo &amp; thử giảm chi tiêu</strong>Ước tính chi tiêu tháng tới từ khoản cố định, thói quen 6 tháng và kế hoạch tiết kiệm.</div>
           </li>
           <li>
             <span class="auth-feature-icon"><i class="bi bi-cpu"></i></span>
-            <div><strong class="d-block text-white">Phân loại &amp; Cảnh báo bất thường</strong>Naive Bayes tự gán danh mục và Modified Z-score (MAD) cảnh báo khoản chi đột biến.</div>
+            <div><strong class="d-block text-white">Tự động phân loại &amp; cảnh báo chi cao</strong>Hệ thống tự gợi ý danh mục từ mô tả giao dịch và nhắc ngay khi có khoản chi đột biến.</div>
           </li>
         </ul>
       </div>
       <div class="auth-brand-footnote small">
-        Bảo vệ phiên làm việc với CSRF Token, Cookie HttpOnly &amp; Audit Logging.
+        Phiên đăng nhập được mã hóa an toàn và tự động bảo vệ tài khoản của bạn.
       </div>
     </aside>
 
@@ -129,10 +129,10 @@
       <button class="sidebar-link active" data-section="userOverview" type="button" aria-current="page"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Tổng quan</span></button>
       <button class="sidebar-link" data-section="userTransactions" type="button"><i class="bi bi-arrow-left-right" aria-hidden="true"></i><span>Sổ giao dịch</span></button>
       <button class="sidebar-link" data-section="userInvoices" type="button"><i class="bi bi-receipt-cutoff" aria-hidden="true"></i><span>Đối soát hóa đơn</span></button>
-      <div class="sidebar-section-label mt-2">Hoạch định &amp; ML</div>
+      <div class="sidebar-section-label mt-2">Kế hoạch &amp; Dự báo</div>
       <button class="sidebar-link" data-section="userWallets" type="button"><i class="bi bi-credit-card-2-front" aria-hidden="true"></i><span>Ví &amp; Chuyển tiền</span></button>
       <button class="sidebar-link" data-section="userPlanning" type="button"><i class="bi bi-sliders" aria-hidden="true"></i><span>Ngân sách &amp; Kế hoạch</span></button>
-      <button class="sidebar-link" data-section="userForecastMl" type="button"><i class="bi bi-stars" aria-hidden="true"></i><span>Dự báo &amp; ML</span></button>
+      <button class="sidebar-link" data-section="userForecastMl" type="button"><i class="bi bi-stars" aria-hidden="true"></i><span>Dự báo chi tiêu</span></button>
     </nav>
 
     <!-- Admin Navigation -->
@@ -191,7 +191,7 @@
           <ul class="dropdown-menu dropdown-menu-end shadow-sm">
             <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#csvModal"><i class="bi bi-filetype-csv me-2"></i>Nhập CSV</button></li>
             <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#jsonModal"><i class="bi bi-filetype-json me-2"></i>Nhập JSON</button></li>
-            <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#invoiceModal"><i class="bi bi-upc-scan me-2"></i>Tải hóa đơn OCR</button></li>
+            <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#invoiceModal"><i class="bi bi-upc-scan me-2"></i>Quét hóa đơn (ảnh / PDF)</button></li>
             <li><hr class="dropdown-divider"></li>
             <li><a id="exportCsvLink" class="dropdown-item" href="api/export.php?format=csv"><i class="bi bi-download me-2"></i>Xuất CSV (Excel)</a></li>
             <li><a id="exportJsonLink" class="dropdown-item" href="api/export.php?format=json"><i class="bi bi-code-square me-2"></i>Xuất JSON</a></li>
@@ -254,7 +254,7 @@
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Dự báo chi tháng sau</span><span class="kpi-icon balance"><i class="bi bi-stars"></i></span></div>
                 <div id="kpiForecast" class="kpi-value">0 đ</div>
-                <div id="kpiForecastConfidence" class="kpi-sub">Mô hình 3 lớp</div>
+                <div id="kpiForecastConfidence" class="kpi-sub">Ước tính theo thói quen chi</div>
               </article>
             </div>
           </div>
@@ -306,13 +306,13 @@
           <article class="card surface-card mb-3">
             <div class="card-body">
               <h2 class="section-title mb-1">Ghi nhận giao dịch mới</h2>
-              <p class="section-sub mb-3">Để trống Danh mục nếu muốn Machine Learning tự phân loại từ mô tả.</p>
+              <p class="section-sub mb-3">Để trống Danh mục nếu muốn hệ thống tự gợi ý từ mô tả giao dịch.</p>
               <form id="addTransactionForm" class="form-panel row g-2 align-items-end">
                 <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionDate">Ngày</label><input id="transactionDate" name="transaction_date" type="date" class="form-control" required></div>
                 <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionType">Loại</label><select id="transactionType" name="transaction_type" class="form-select"><option value="Chi">Chi tiêu</option><option value="Thu">Thu nhập</option></select></div>
                 <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionWallet">Ví</label><select id="transactionWallet" name="wallet_id" class="form-select"></select></div>
                 <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionAmount">Số tiền (đ)</label><input id="transactionAmount" name="amount" type="number" class="form-control" min="1" step="1" placeholder="50000" required></div>
-                <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionCategory">Danh mục</label><input id="transactionCategory" name="category" list="categoryDatalist" class="form-control" maxlength="100" placeholder="Tự động ML"></div>
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionCategory">Danh mục</label><input id="transactionCategory" name="category" list="categoryDatalist" class="form-control" maxlength="100" placeholder="Tự động gợi ý"></div>
                 <div class="col-12 col-sm-6 col-md-4 col-xl-2 d-grid"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Lưu giao dịch</button></div>
                 <div class="col-12"><label class="form-label" for="transactionDescription">Mô tả giao dịch</label><input id="transactionDescription" name="description" class="form-control" maxlength="255" placeholder="Ví dụ: Ăn trưa cơm văn phòng, Đổ xăng xe máy..." required></div>
               </form>
@@ -354,8 +354,8 @@
             <div class="card-body">
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div>
-                  <h2 class="section-title mb-0">Hóa đơn OCR &amp; Đối soát giao dịch chi</h2>
-                  <p class="section-sub">Tải ảnh/PDF hóa đơn để trích xuất tự động và khớp với giao dịch tương ứng.</p>
+                  <h2 class="section-title mb-0">Hóa đơn &amp; Đối soát giao dịch chi</h2>
+                  <p class="section-sub">Tải ảnh hoặc PDF hóa đơn để hệ thống tự đọc thông tin và khớp với khoản chi tương ứng.</p>
                 </div>
                 <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#invoiceModal">
                   <i class="bi bi-cloud-upload me-1"></i>Tải hóa đơn mới
@@ -540,12 +540,12 @@
             <div><div class="kpi-card"><div class="kpi-label">Đã chi kỳ này</div><div id="fcAlreadySpent" class="kpi-value">0 đ</div></div></div>
             <div><div class="kpi-card"><div class="kpi-label">Dự kiến còn lại</div><div id="fcRemaining" class="kpi-value">0 đ</div></div></div>
             <div><div class="kpi-card"><div class="kpi-label">Ước tính cuối kỳ</div><div id="fcEstimated" class="kpi-value">0 đ</div><div id="fcStatusBadge" class="kpi-sub">—</div></div></div>
-            <div><div class="kpi-card"><div class="kpi-label">Dự báo tháng tới (3 lớp)</div><div id="fcNextTotal" class="kpi-value text-primary">0 đ</div><div id="fcNextRange" class="kpi-sub">—</div></div></div>
+            <div><div class="kpi-card"><div class="kpi-label">Dự báo tháng tới</div><div id="fcNextTotal" class="kpi-value text-primary">0 đ</div><div id="fcNextRange" class="kpi-sub">—</div></div></div>
           </div>
 
           <article class="card surface-card mb-3">
             <div class="card-body">
-              <h2 class="section-title mb-1">Chi tiết dự báo 3 lớp (Cố định / Biến đổi / Mùa vụ)</h2>
+              <h2 class="section-title mb-1">Chi tiết dự báo tháng tới (Cố định / Biến đổi / Mùa vụ)</h2>
               <div id="olsComparison" class="small text-secondary mb-2"></div>
               <div id="forecastLimitations" class="alert alert-warning py-2 small d-none mb-2"></div>
               <div class="table-responsive table-shell">
@@ -561,8 +561,8 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title mb-1">Mô phỏng giảm chi (What-if)</h2>
-                  <p class="section-sub mb-3">Thử giảm chi một danh mục để ước tính số tiền tiết kiệm được.</p>
+                  <h2 class="section-title mb-1">Thử tính giảm chi tiêu</h2>
+                  <p class="section-sub mb-3">Thử giảm chi một danh mục để xem trước số tiền tiết kiệm được.</p>
                   <form id="simulationForm" class="row g-2">
                     <div class="col-12"><label class="form-label" for="simulationCategory">Danh mục</label><select id="simulationCategory" name="category" class="form-select" required></select></div>
                     <div class="col-12 col-sm-6"><label class="form-label" for="simulationScope">Phạm vi</label><select id="simulationScope" name="scope" class="form-select"><option value="next_month">Tháng tới</option><option value="this_month">Còn lại tháng này</option></select></div>
@@ -577,7 +577,7 @@
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-1">Cảnh báo chi tiêu bất thường</h2>
-                  <p class="section-sub mb-3">Phản hồi Đúng/Sai giúp đo lường Precision thực tế và ẩn cảnh báo sai.</p>
+                  <p class="section-sub mb-3">Chọn Đúng hoặc Sai để hệ thống nhắc chính xác hơn và ẩn những cảnh báo không cần thiết.</p>
                   <div class="table-responsive table-shell table-shell-compact">
                     <table class="table align-middle table-mobile-cards table-sticky-actions">
                       <thead><tr><th data-priority="primary" data-wrap="true">Giao dịch</th><th class="text-end" data-priority="primary">Số tiền</th><th>Độ tin cậy</th><th data-wrap="true">Lý do</th><th data-priority="actions">Phản hồi</th></tr></thead>
@@ -778,7 +778,7 @@
     <form id="csvForm">
       <div class="modal-header"><h2 class="modal-title fs-5" id="csvModalTitle">Nhập giao dịch từ CSV</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
       <div class="modal-body">
-        <p class="small text-secondary mb-3">CSV cần có các cột ngày, loại, số tiền, mô tả; danh mục là tùy chọn. Hệ thống tự phân loại ML và loại bỏ giao dịch trùng.</p>
+        <p class="small text-secondary mb-3">File CSV gồm các cột ngày, loại, số tiền, mô tả (danh mục là tùy chọn). Hệ thống tự gợi ý danh mục và bỏ qua giao dịch trùng.</p>
         <label for="csvFile" class="form-label">Chọn hoặc kéo thả file CSV (tối đa 10 MB)</label>
         <div class="upload-dropzone" data-upload-for="csvFile">
           <input id="csvFile" name="file" class="upload-native-input" type="file" accept=".csv,text/csv" required>
@@ -799,9 +799,9 @@
 <div class="modal fade" id="invoiceModal" tabindex="-1" aria-labelledby="invoiceModalTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
     <form id="invoiceForm">
-      <div class="modal-header"><h2 class="modal-title fs-5" id="invoiceModalTitle">Tải hóa đơn để OCR &amp; Đối soát</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+      <div class="modal-header"><h2 class="modal-title fs-5" id="invoiceModalTitle">Tải hóa đơn để quét &amp; đối soát</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
       <div class="modal-body">
-        <p class="small text-secondary mb-3">Hỗ trợ JPG, PNG, WEBP hoặc PDF (tối đa 12 MB). OCR yêu cầu Tesseract + gói tiếng Việt.</p>
+        <p class="small text-secondary mb-3">Hỗ trợ ảnh JPG, PNG, WEBP hoặc file PDF (tối đa 12 MB). Hệ thống sẽ tự đọc ngày và tổng tiền trên hóa đơn.</p>
         <label for="invoiceFile" class="form-label">Chọn hoặc kéo thả ảnh/PDF hóa đơn</label>
         <div class="upload-dropzone" data-upload-for="invoiceFile">
           <input id="invoiceFile" name="file" class="upload-native-input" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required>

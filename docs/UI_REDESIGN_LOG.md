@@ -17,7 +17,8 @@
 | **GĐ 4** | Chuẩn hóa Form (label Admin & Account modal, bỏ `col-*` cứng & inline style, input states) + 5 Modal tối ưu mobile & upload preview | ✅ Hoàn tất | `c936992` |
 | **GĐ 5** | Bảng dữ liệu Mobile (sticky header, dạng card/ưu tiên cột cho 4 bảng nhiều cột, chống tràn text) | ✅ Hoàn tất | `a2cc449` |
 | **GĐ 6** | Chuẩn hóa Loading/Skeleton, Empty state, Error/Warning/Info hierarchy + đồng bộ màu Chart.js từ CSS tokens | ✅ Hoàn tất | `b483f36` |
-| **GĐ 7** | Kiểm định toàn vẹn (DOM ID, Label, Font, CSS, JS, PHP), thêm cache-busting & sẵn sàng Merge `ui-redesign` → `main` | 🟡 Đã hoàn thiện — chờ bạn commit & merge lên `main` | *(chưa commit)* |
+| **GĐ 7** | Kiểm định toàn vẹn (DOM ID, Label, Font, CSS, JS, PHP), thêm cache-busting & Merge đợt 1 lên `main` | ✅ Hoàn tất | *(đã gộp lên `main`)* |
+| **GĐ 8** | Sửa canvas `320px`, giản lược thuật ngữ Người dùng, kiểm thử bảng thật/Admin & bỏ lỗi console `401` kỳ vọng | 🟡 Đã sửa trên `ui-redesign` — chờ bạn commit & merge `main` | *(chưa commit)* |
 
 ---
 
@@ -172,3 +173,20 @@
 
 **Ghi chú kiểm thử trực quan sau khi deploy:**
 - Vì máy local hiện không bật MySQL (chưa có `.env`), sau khi gộp lên `main` và trang deploy hoàn tất build, hãy đăng nhập tài khoản test (User + Admin) và bấm kiểm tra nhanh đủ 6 mốc `320px–1440px+` (kèm tắt mạng thử font local). Nếu cần quay lại bản cũ ngay lập tức, dùng lệnh `git revert -m 1 HEAD && git push origin main`.
+
+### Giai đoạn 8 — Tinh chỉnh Canvas 320px, Giản lược thuật ngữ Người dùng, Bảng Admin & Giảm 401 Console (2026-12-24)
+
+**File đã chỉnh sửa:**
+- `api/auth.php`:
+  - Thêm endpoint `GET api/auth.php?action=session` trả `200 OK` với `{"authenticated": false, "user": null}` khi khách chưa đăng nhập (và xác thực đầy đủ qua `require_authenticated_user(false)` khi đã có session).
+  - Giữ nguyên `GET api/auth.php?action=me` trả `401` khi chưa đăng nhập để bảo toàn 100% chuẩn kiểm thử RBAC.
+- `assets/css/style.css` & `assets/css/responsive.css`:
+  - Khóa tràn `<canvas>` ở màn hình `320px`: thêm `min-width: 0; max-width: 100%; overflow: hidden` trên `.chart-wrap`, `.surface-card`, `.surface-card .card-body` và `max-width: 100% !important` trên `.chart-wrap canvas`.
+  - Tinh chỉnh `.form-select` trong thẻ mobile (`.table-mobile-cards`) cho bảng Admin Tài khoản (`roleSelect` không ép nhãn cột) và bảng Hóa đơn (`cell-wrap` full-width).
+- `assets/js/dashboard.js`:
+  - Thêm `formatCompactVnd()` (`20tr`, `500k`, `0đ`) cho trục số Chart.js trên màn hình `<= 480px`, giảm cỡ chữ tick/legend (`10–11px`), giới hạn `maxTicksLimit: 4` và thêm debounce `chart.resize()` khi đổi kích thước trình duyệt để 4 biểu đồ hiển thị sắc nét, không bị bóp méo hay tràn ở `320px`.
+  - Đổi kiểm tra phiên khởi động sang `api/auth.php?action=session` → hết sạch lỗi đỏ `401 (Unauthorized)` kỳ vọng trên Console khi mở trang chưa đăng nhập.
+  - Giản lược thuật ngữ kỹ thuật ở phía Người dùng (bỏ `OLS`, `z=`, `ML`, `3 lớp` trong nhãn/gợi ý người dùng; giữ nguyên thuật ngữ kỹ thuật chuẩn ở khu vực Quản trị).
+- `index.html`:
+  - Giản lược thuật ngữ kỹ thuật ở màn hình Đăng nhập, Sidebar Người dùng, Tổng quan, Sổ giao dịch, Hóa đơn, Dự báo và 3 Modal nhập liệu (bỏ *Least Privilege, CSRF Token, Cookie HttpOnly, Audit Logging, Naive Bayes, Modified Z-score (MAD), What-if, Precision, OCR/Tesseract* ở phần hiển thị cho Người dùng phổ thông; giữ nguyên phần Quản trị).
+  - Nâng cache-busting lên `?v=20261224-2`.
