@@ -194,6 +194,27 @@ function system_error_log(PDO $pdo, ?int $userId, string $severity, string $sour
     }
 }
 
+const MAX_MONEY_AMOUNT = 999999999999999.0;
+
+function parse_money_amount(mixed $raw, bool $allowZero = false): ?float
+{
+    if (!is_int($raw) && !is_float($raw) && !is_string($raw)) {
+        return null;
+    }
+    $value = filter_var($raw, FILTER_VALIDATE_FLOAT);
+    if ($value === false || !is_finite((float)$value)) {
+        return null;
+    }
+    $rounded = round((float)$value);
+    if ($allowZero ? ($rounded < 0) : ($rounded <= 0)) {
+        return null;
+    }
+    if ($rounded > MAX_MONEY_AMOUNT) {
+        return null;
+    }
+    return $rounded;
+}
+
 function is_valid_date(string $value): bool
 {
     $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
@@ -247,7 +268,7 @@ function category_id_for(PDO $pdo, int $userId, ?string $name, string $type): ?i
     return (int)$pdo->lastInsertId();
 }
 
-function run_python_script(string $scriptName, array $args = [], ?array $stdinPayload = null): array
+function run_python_script(string $scriptName, array $args = [], ?array $stdinPayload = null, int $timeoutSeconds = 30): array
 {
     putenv('PYTHONIOENCODING=utf-8');
     putenv('PYTHONUTF8=1');
@@ -271,14 +292,56 @@ function run_python_script(string $scriptName, array $args = [], ?array $stdinPa
         fwrite($pipes[0], json_encode($stdinPayload, JSON_UNESCAPED_UNICODE));
     }
     fclose($pipes[0]);
-    $output = stream_get_contents($pipes[1]);
+
+    stream_set_blocking($pipes[1], false);
+    stream_set_blocking($pipes[2], false);
+    $output = '';
+    $errorOutput = '';
+    $deadline = microtime(true) + max(5, $timeoutSeconds);
+    $timedOut = false;
+
+    while (true) {
+        $chunkOut = fread($pipes[1], 8192);
+        if ($chunkOut !== false && $chunkOut !== '') {
+            $output .= $chunkOut;
+        }
+        $chunkErr = fread($pipes[2], 8192);
+        if ($chunkErr !== false && $chunkErr !== '') {
+            $errorOutput .= $chunkErr;
+        }
+        $status = proc_get_status($process);
+        if (!$status['running']) {
+            break;
+        }
+        if (microtime(true) > $deadline) {
+            $timedOut = true;
+            proc_terminate($process);
+            break;
+        }
+        usleep(15000);
+    }
+
+    stream_set_blocking($pipes[1], true);
+    stream_set_blocking($pipes[2], true);
+    $restOut = stream_get_contents($pipes[1]);
+    if ($restOut !== false) {
+        $output .= $restOut;
+    }
+    $restErr = stream_get_contents($pipes[2]);
+    if ($restErr !== false) {
+        $errorOutput .= $restErr;
+    }
     fclose($pipes[1]);
-    $errorOutput = stream_get_contents($pipes[2]);
     fclose($pipes[2]);
     $exitCode = proc_close($process);
-    $result = json_decode((string)$output, true);
+
+    if ($timedOut) {
+        error_log($scriptName . ' timed out after ' . $timeoutSeconds . 's');
+        throw new RuntimeException('Mô-đun xử lý quá thời gian cho phép.');
+    }
+    $result = json_decode($output, true);
     if ($exitCode !== 0 || !is_array($result)) {
-        error_log($scriptName . ' failed: ' . trim((string)$errorOutput));
+        error_log($scriptName . ' failed: ' . trim($errorOutput));
         throw new RuntimeException('Mô-đun Python trả về dữ liệu không hợp lệ.');
     }
     return $result;

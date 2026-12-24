@@ -18,7 +18,7 @@
 | **GĐ 5** | Bảng dữ liệu Mobile (sticky header, dạng card/ưu tiên cột cho 4 bảng nhiều cột, chống tràn text) | ✅ Hoàn tất | `a2cc449` |
 | **GĐ 6** | Chuẩn hóa Loading/Skeleton, Empty state, Error/Warning/Info hierarchy + đồng bộ màu Chart.js từ CSS tokens | ✅ Hoàn tất | `b483f36` |
 | **GĐ 7** | Kiểm định toàn vẹn (DOM ID, Label, Font, CSS, JS, PHP), thêm cache-busting & Merge đợt 1 lên `main` | ✅ Hoàn tất | *(đã gộp lên `main`)* |
-| **GĐ 8** | Sửa canvas `320px`, giản lược thuật ngữ Người dùng, kiểm thử bảng thật/Admin & bỏ lỗi console `401` kỳ vọng | 🟡 Đã sửa trên `ui-redesign` — chờ bạn commit & merge `main` | *(chưa commit)* |
+| **GĐ 8** | Sửa canvas `320px`, giản lược thuật ngữ Người dùng, kiểm thử bảng thật/Admin & bỏ lỗi console `401` kỳ vọng | ✅ Hoàn tất | `fd8d558` |
 
 ---
 

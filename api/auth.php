@@ -64,15 +64,24 @@ if ($method === 'POST' && $action === 'login') {
     }
 
     $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-    $attemptStmt = $pdo->prepare(
+    $emailAttemptStmt = $pdo->prepare(
         "SELECT COUNT(*)
          FROM audit_logs
          WHERE action = 'login_failed'
            AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
-           AND (entity_id = ? OR ip_address = ?)"
+           AND entity_id = ?"
     );
-    $attemptStmt->execute([$email, $ip]);
-    if ((int)$attemptStmt->fetchColumn() >= 10) {
+    $emailAttemptStmt->execute([$email]);
+    $ipAttemptStmt = $pdo->prepare(
+        "SELECT COUNT(*)
+         FROM audit_logs
+         WHERE action = 'login_failed'
+           AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+           AND ip_address = ?"
+    );
+    $ipAttemptStmt->execute([$ip]);
+    // Ngưỡng riêng theo email (10 lần/15 phút) và theo IP (50 lần/15 phút) để tránh khóa nhầm khi dùng chung NAT/Reverse Proxy
+    if ((int)$emailAttemptStmt->fetchColumn() >= 10 || (int)$ipAttemptStmt->fetchColumn() >= 50) {
         json_response(['error' => 'Bạn đã thử đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.'], 429);
     }
 
@@ -110,6 +119,21 @@ if ($method === 'POST' && $action === 'login') {
 }
 
 if ($method === 'POST' && $action === 'register') {
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    if ($ip !== '') {
+        $regLimitStmt = $pdo->prepare(
+            "SELECT COUNT(*)
+             FROM audit_logs
+             WHERE action = 'register'
+               AND created_at >= DATE_SUB(NOW(), INTERVAL 60 MINUTE)
+               AND ip_address = ?"
+        );
+        $regLimitStmt->execute([$ip]);
+        if ((int)$regLimitStmt->fetchColumn() >= 10) {
+            json_response(['error' => 'Bạn đã tạo quá nhiều tài khoản trong thời gian ngắn. Vui lòng thử lại sau.'], 429);
+        }
+    }
+
     $input = request_json();
     $name = is_string($input['full_name'] ?? null) ? trim((string)$input['full_name']) : '';
     $email = is_string($input['email'] ?? null) ? mb_strtolower(trim((string)$input['email'])) : '';

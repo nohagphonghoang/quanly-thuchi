@@ -89,17 +89,18 @@ if ($method === 'POST') {
         if ($resource === 'wallets') {
             $name = is_string($input['name'] ?? null) ? trim((string)$input['name']) : '';
             $type = $input['wallet_type'] ?? 'other';
-            $opening = is_numeric($input['opening_balance'] ?? null) ? round((float)$input['opening_balance']) : null;
+            $opening = parse_money_amount($input['opening_balance'] ?? null, true);
+            $isActive = array_key_exists('is_active', $input) ? (bool)$input['is_active'] : true;
             if ($name === '' || mb_strlen($name) > 100 || !in_array($type, ['cash', 'bank', 'ewallet', 'other'], true) ||
-                $opening === null || $opening < 0) {
+                $opening === null) {
                 json_response(['error' => 'Ví/tài khoản không hợp lệ.'], 400);
             }
             if ($isUpdate) {
                 if (!owned_id($pdo, $userId, 'wallets', 'wallet_id', $id)) {
                     json_response(['error' => 'Không tìm thấy ví.'], 404);
                 }
-                $stmt = $pdo->prepare('UPDATE wallets SET name = ?, wallet_type = ?, opening_balance = ? WHERE wallet_id = ? AND user_id = ?');
-                $stmt->execute([$name, $type, $opening, $id, $userId]);
+                $stmt = $pdo->prepare('UPDATE wallets SET name = ?, wallet_type = ?, opening_balance = ?, is_active = ? WHERE wallet_id = ? AND user_id = ?');
+                $stmt->execute([$name, $type, $opening, $isActive ? 1 : 0, $id, $userId]);
             } else {
                 $stmt = $pdo->prepare('INSERT INTO wallets(user_id, name, wallet_type, opening_balance, is_active) VALUES(?, ?, ?, ?, TRUE)');
                 $stmt->execute([$userId, $name, $type, $opening]);
@@ -149,13 +150,13 @@ if ($method === 'POST') {
             }
         } elseif ($resource === 'recurring') {
             $name = is_string($input['name'] ?? null) ? trim((string)$input['name']) : '';
-            $amount = is_numeric($input['amount'] ?? null) ? round((float)$input['amount']) : 0;
+            $amount = parse_money_amount($input['amount'] ?? null, false);
             $frequency = $input['frequency'] ?? '';
             $next = is_string($input['next_run_date'] ?? null) ? trim((string)$input['next_run_date']) : '';
             $endDate = is_string($input['end_date'] ?? null) ? trim((string)$input['end_date']) : '';
             $isActive = isset($input['is_active']) ? (bool)$input['is_active'] : true;
             $categoryId = filter_var($input['category_id'] ?? null, FILTER_VALIDATE_INT);
-            if ($name === '' || mb_strlen($name) > 120 || $amount <= 0 ||
+            if ($name === '' || mb_strlen($name) > 120 || $amount === null ||
                 !in_array($frequency, ['weekly', 'monthly', 'quarterly', 'yearly'], true) ||
                 !is_valid_date($next) || ($endDate !== '' && (!is_valid_date($endDate) || $endDate < $next))) {
                 json_response(['error' => 'Khoản định kỳ không hợp lệ.'], 400);
@@ -184,8 +185,8 @@ if ($method === 'POST') {
         } elseif ($resource === 'budgets') {
             $categoryId = filter_var($input['category_id'] ?? null, FILTER_VALIDATE_INT);
             $month = is_string($input['month_year'] ?? null) ? trim((string)$input['month_year']) : '';
-            $limit = is_numeric($input['limit_amount'] ?? null) ? round((float)$input['limit_amount']) : null;
-            if (!$categoryId || !is_valid_month($month) || $limit === null || $limit < 0) {
+            $limit = parse_money_amount($input['limit_amount'] ?? null, true);
+            if (!$categoryId || !is_valid_month($month) || $limit === null) {
                 json_response(['error' => 'Ngân sách không hợp lệ.'], 400);
             }
             if (!category_allowed($pdo, $userId, $categoryId)) {
@@ -204,11 +205,11 @@ if ($method === 'POST') {
             }
         } else {
             $name = is_string($input['name'] ?? null) ? trim((string)$input['name']) : '';
-            $target = is_numeric($input['target_amount'] ?? null) ? round((float)$input['target_amount']) : 0;
-            $saved = is_numeric($input['saved_amount'] ?? null) ? round((float)$input['saved_amount']) : 0;
+            $target = parse_money_amount($input['target_amount'] ?? null, false);
+            $saved = parse_money_amount($input['saved_amount'] ?? 0, true);
             $date = is_string($input['target_date'] ?? null) ? trim((string)$input['target_date']) : '';
             $status = $input['status'] ?? 'active';
-            if ($name === '' || mb_strlen($name) > 120 || $target <= 0 || $saved < 0 ||
+            if ($name === '' || mb_strlen($name) > 120 || $target === null || $saved === null ||
                 !in_array($status, ['active', 'completed', 'paused'], true) ||
                 ($date !== '' && !is_valid_date($date))) {
                 json_response(['error' => 'Mục tiêu tiết kiệm không hợp lệ.'], 400);
@@ -253,6 +254,21 @@ if ($method === 'DELETE') {
     [$table, $column] = $map[$resource];
     if (!owned_id($pdo, $userId, $table, $column, $id)) {
         json_response(['error' => $resource === 'categories' ? 'Chỉ có thể xóa danh mục cá nhân do bạn tạo.' : 'Không tìm thấy tài nguyên.'], 404);
+    }
+    if ($resource === 'wallets') {
+        $txCheck = $pdo->prepare(
+            'SELECT COUNT(*) FROM transactions WHERE user_id = ? AND (wallet_id = ? OR counter_wallet_id = ?)'
+        );
+        $txCheck->execute([$userId, $id, $id]);
+        if ((int)$txCheck->fetchColumn() > 0) {
+            $pdo->prepare('UPDATE wallets SET is_active = FALSE WHERE wallet_id = ? AND user_id = ?')->execute([$id, $userId]);
+            audit_log($pdo, $userId, 'archive_wallet', 'wallets', (string)$id);
+            json_response([
+                'success' => true,
+                'archived' => true,
+                'message' => 'Ví đã có giao dịch nên được chuyển sang trạng thái lưu trữ để bảo toàn lịch sử và số dư.',
+            ]);
+        }
     }
     $stmt = $pdo->prepare("DELETE FROM {$table} WHERE {$column} = ? AND user_id = ?");
     $stmt->execute([$id, $userId]);

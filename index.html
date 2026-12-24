@@ -6,12 +6,12 @@
   <title>FinGuard — Quản lý thu chi &amp; phân tích tài chính</title>
   <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
   <link href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="assets/css/fonts.css?v=20261224-2" rel="stylesheet">
-  <link href="assets/css/tokens.css?v=20261224-2" rel="stylesheet">
-  <link href="assets/css/style.css?v=20261224-2" rel="stylesheet">
-  <link href="assets/css/responsive.css?v=20261224-2" rel="stylesheet">
+  <link href="assets/css/fonts.css?v=20261224-3" rel="stylesheet">
+  <link href="assets/css/tokens.css?v=20261224-3" rel="stylesheet">
+  <link href="assets/css/style.css?v=20261224-3" rel="stylesheet">
+  <link href="assets/css/responsive.css?v=20261224-3" rel="stylesheet">
   <script src="assets/vendor/chartjs/chart.umd.min.js" defer></script>
-  <script src="assets/js/dashboard.js?v=20261224-2" defer></script>
+  <script src="assets/js/dashboard.js?v=20261224-3" defer></script>
 </head>
 <body>
 
@@ -315,6 +315,10 @@
                 <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionCategory">Danh mục</label><input id="transactionCategory" name="category" list="categoryDatalist" class="form-control" maxlength="100" placeholder="Tự động gợi ý"></div>
                 <div class="col-12 col-sm-6 col-md-4 col-xl-2 d-grid"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Lưu giao dịch</button></div>
                 <div class="col-12"><label class="form-label" for="transactionDescription">Mô tả giao dịch</label><input id="transactionDescription" name="description" class="form-control" maxlength="255" placeholder="Ví dụ: Ăn trưa cơm văn phòng, Đổ xăng xe máy..." required></div>
+                <div class="col-12">
+                  <div class="form-label mb-1">Gắn thẻ (tùy chọn)</div>
+                  <div id="addTxTagsContainer" class="tag-picker" role="group" aria-label="Chọn thẻ gắn cho giao dịch mới"></div>
+                </div>
               </form>
               <datalist id="categoryDatalist"></datalist>
             </div>
@@ -334,8 +338,12 @@
                     <option value="Chi">Chi tiêu</option>
                     <option value="Transfer">Chuyển ví</option>
                   </select>
+                  <select id="tagFilter" class="form-select form-select-sm filter-select-compact" aria-label="Lọc theo thẻ">
+                    <option value="">Tất cả thẻ</option>
+                  </select>
                   <input id="searchFilter" class="form-control form-control-sm filter-search-input" type="search" aria-label="Tìm giao dịch" placeholder="Tìm mô tả, danh mục, ví...">
                   <button class="btn btn-outline-primary btn-sm filter-submit-btn" type="submit"><i class="bi bi-search me-1"></i>Lọc giao dịch</button>
+                  <button id="resetTxFilterBtn" class="btn btn-outline-secondary btn-sm" type="button" aria-label="Đặt lại bộ lọc" title="Đặt lại bộ lọc"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
                 </form>
               </div>
               <div class="table-responsive table-shell">
@@ -462,6 +470,10 @@
                       <label class="form-label" for="recurringDate">Ngày kỳ tới</label>
                       <input name="next_run_date" id="recurringDate" type="date" class="form-control form-control-sm" required>
                     </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="recurringEndDate">Ngày kết thúc (tùy chọn)</label>
+                      <input name="end_date" id="recurringEndDate" type="date" class="form-control form-control-sm">
+                    </div>
                     <div class="planning-action">
                       <button class="btn btn-primary btn-sm w-100" type="submit">Thêm định kỳ</button>
                     </div>
@@ -487,6 +499,10 @@
                     <div class="planning-field">
                       <label class="form-label" for="goalSavedAmount">Đã tích lũy (đ)</label>
                       <input id="goalSavedAmount" name="saved_amount" type="number" min="0" value="0" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="goalTargetDate">Hạn mục tiêu (tùy chọn)</label>
+                      <input id="goalTargetDate" name="target_date" type="date" class="form-control form-control-sm">
                     </div>
                     <div class="planning-action">
                       <button class="btn btn-primary btn-sm w-100" type="submit">Thêm mục tiêu</button>
@@ -767,6 +783,10 @@
         <div class="col-12 col-sm-6"><label class="form-label" for="editTxAmount">Số tiền (đ)</label><input id="editTxAmount" name="amount" type="number" min="1" step="1" class="form-control" required></div>
         <div class="col-12"><label class="form-label" for="editTxCategory">Danh mục</label><input id="editTxCategory" name="category" list="categoryDatalist" class="form-control" maxlength="100"></div>
         <div class="col-12"><label class="form-label" for="editTxDesc">Mô tả</label><input id="editTxDesc" name="description" class="form-control" maxlength="255" required></div>
+        <div class="col-12">
+          <div class="form-label mb-1">Thẻ gắn kèm</div>
+          <div id="editTxTagsContainer" class="tag-picker" role="group" aria-label="Chọn thẻ gắn cho giao dịch"></div>
+        </div>
       </div>
       <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button class="btn btn-primary" type="submit">Lưu thay đổi</button></div>
     </form>
@@ -841,6 +861,26 @@
     </form>
   </div></div>
 </div>
+
+<div class="modal fade" id="editResourceModal" tabindex="-1" aria-labelledby="editResourceTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+    <form id="editResourceForm">
+      <div class="modal-header"><h2 class="modal-title fs-5" id="editResourceTitle">Chỉnh sửa mục</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+      <div id="editResourceFields" class="modal-body row g-2"></div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button id="editResourceSubmitBtn" class="btn btn-primary" type="submit">Lưu thay đổi</button></div>
+    </form>
+  </div></div>
+</div>
+
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title fs-5" id="confirmModalTitle">Xác nhận thao tác</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+    <div id="confirmModalBody" class="modal-body small"></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button id="confirmModalOkBtn" type="button" class="btn btn-danger">Xác nhận</button></div>
+  </div></div>
+</div>
+
+<div id="appToastStack" class="app-toast-stack" aria-live="polite" aria-atomic="true"></div>
 
 <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
 </body>

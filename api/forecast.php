@@ -216,6 +216,10 @@ foreach ($rules as $rule) {
     }
 }
 
+$priorMonthsSorted = array_keys($distinctPriorMonths);
+sort($priorMonthsSorted);
+$recentWindowMonths = array_slice($priorMonthsSorted, -6);
+
 $variableThis = [];
 $variableNext = [];
 $seasonalNext = [];
@@ -223,14 +227,11 @@ $seasonalNext = [];
 foreach ($monthlyByCategory as $categoryId => $values) {
     $name = $values['name'];
     unset($values['name']);
-    $recent = [];
-    foreach ($values as $ym => $amount) {
-        if ($ym < $month) {
-            $recent[$ym] = $amount;
-        }
+    // Đưa cả các tháng không phát sinh chi (0 đ) trong cửa sổ 6 tháng gần nhất vào để tránh thổi phồng danh mục ít chi
+    $recentValues = [];
+    foreach ($recentWindowMonths as $ym) {
+        $recentValues[] = (float)($values[$ym] ?? 0.0);
     }
-    ksort($recent);
-    $recentValues = array_values(array_slice($recent, -6, 6, true));
     $stat = stats($recentValues);
     $fixedThisForCategory = $fixedByCategoryFullThis[$categoryId] ?? 0.0;
     $fixedNextForCategory = $fixedByCategoryNext[$categoryId] ?? 0.0;
@@ -270,7 +271,7 @@ foreach ($monthlyByCategory as $categoryId => $values) {
     }
 
     $priorMonth = $nextMonth->modify('-1 year')->format('Y-m');
-    if (isset($values[$priorMonth]) && count($recentValues) >= 6) {
+    if (isset($values[$priorMonth]) && count($recentWindowMonths) >= 6) {
         // Loại bỏ phần cố định trước khi tính chênh lệch mùa vụ để không bị cộng trùng
         $priorVariable = max(0.0, (float)$values[$priorMonth] - $fixedNextForCategory);
         $seasonalAmount = max(0.0, $priorVariable - $variableMonthlyAvg);
@@ -337,48 +338,105 @@ $modelStmt = $pdo->query(
 );
 $modelId = $modelStmt->fetchColumn();
 
-$pdo->beginTransaction();
-$deleteForecast = $pdo->prepare('DELETE FROM expense_forecasts WHERE user_id = ? AND forecast_month = ?');
-$deleteForecast->execute([$userId, $month]);
-$insertForecast = $pdo->prepare(
-    'INSERT INTO expense_forecasts(user_id, model_id, forecast_month, forecast_scope, layer, category_id, item_name, predicted_amount, min_amount, max_amount, confidence, basis, expected_date)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-);
-foreach (array_merge($fixedThis, $variableThis) as $item) {
-    $insertForecast->execute([
-        $userId,
-        $modelId ?: null,
-        $month,
-        'this_month',
-        $item['layer'],
-        $item['category_id'] ?: null,
-        $item['item_name'],
-        $item['amount'],
-        $item['min_amount'],
-        $item['max_amount'],
-        $item['confidence'],
-        $item['basis'],
-        $item['expected_date'],
-    ]);
+$thisMonthItems = array_merge($fixedThis, $variableThis);
+$buildSignature = static function (array $rows): string {
+    $parts = array_map(
+        static fn(array $r): string => implode('|', [
+            $r['forecast_scope'],
+            $r['layer'],
+            (string)($r['category_id'] ?? ''),
+            $r['item_name'],
+            (string)(int)round((float)$r['predicted_amount']),
+            (string)($r['expected_date'] ?? ''),
+        ]),
+        $rows
+    );
+    sort($parts);
+    return hash('sha256', implode("\n", $parts));
+};
+
+$newRowsForSig = [];
+foreach ($thisMonthItems as $item) {
+    $newRowsForSig[] = [
+        'forecast_scope' => 'this_month',
+        'layer' => $item['layer'],
+        'category_id' => $item['category_id'] ?: null,
+        'item_name' => $item['item_name'],
+        'predicted_amount' => $item['amount'],
+        'expected_date' => $item['expected_date'],
+    ];
 }
 foreach ($nextItems as $item) {
-    $insertForecast->execute([
-        $userId,
-        $modelId ?: null,
-        $month,
-        'next_month',
-        $item['layer'],
-        $item['category_id'] ?: null,
-        $item['item_name'],
-        $item['amount'],
-        $item['min_amount'],
-        $item['max_amount'],
-        $item['confidence'],
-        $item['basis'],
-        $item['expected_date'],
-    ]);
+    $newRowsForSig[] = [
+        'forecast_scope' => 'next_month',
+        'layer' => $item['layer'],
+        'category_id' => $item['category_id'] ?: null,
+        'item_name' => $item['item_name'],
+        'predicted_amount' => $item['amount'],
+        'expected_date' => $item['expected_date'],
+    ];
 }
-$pdo->commit();
+
+$existingStmt = $pdo->prepare(
+    'SELECT forecast_scope, layer, category_id, item_name, predicted_amount, expected_date
+     FROM expense_forecasts
+     WHERE user_id = ? AND forecast_month = ?'
+);
+$existingStmt->execute([$userId, $month]);
+$existingRows = $existingStmt->fetchAll();
+
+// Chỉ ghi lại bảng expense_forecasts khi dữ liệu dự báo thực sự thay đổi (giảm tải ghi & tránh deadlock đa tab)
+if ($buildSignature($existingRows) !== $buildSignature($newRowsForSig)) {
+    try {
+        $pdo->beginTransaction();
+        $deleteForecast = $pdo->prepare('DELETE FROM expense_forecasts WHERE user_id = ? AND forecast_month = ?');
+        $deleteForecast->execute([$userId, $month]);
+        $insertForecast = $pdo->prepare(
+            'INSERT INTO expense_forecasts(user_id, model_id, forecast_month, forecast_scope, layer, category_id, item_name, predicted_amount, min_amount, max_amount, confidence, basis, expected_date)
+             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        foreach ($thisMonthItems as $item) {
+            $insertForecast->execute([
+                $userId,
+                $modelId ?: null,
+                $month,
+                'this_month',
+                $item['layer'],
+                $item['category_id'] ?: null,
+                $item['item_name'],
+                $item['amount'],
+                $item['min_amount'],
+                $item['max_amount'],
+                $item['confidence'],
+                $item['basis'],
+                $item['expected_date'],
+            ]);
+        }
+        foreach ($nextItems as $item) {
+            $insertForecast->execute([
+                $userId,
+                $modelId ?: null,
+                $month,
+                'next_month',
+                $item['layer'],
+                $item['category_id'] ?: null,
+                $item['item_name'],
+                $item['amount'],
+                $item['min_amount'],
+                $item['max_amount'],
+                $item['confidence'],
+                $item['basis'],
+                $item['expected_date'],
+            ]);
+        }
+        $pdo->commit();
+    } catch (PDOException $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('expense_forecasts cache write skipped: ' . $exception->getMessage());
+    }
+}
 
 json_response([
     'this_month' => [

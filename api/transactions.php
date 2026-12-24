@@ -29,6 +29,40 @@ function resolve_user_wallet(PDO $pdo, int $userId, mixed $rawWalletId): ?int
     return (int)$walletId;
 }
 
+function resolve_user_tag_ids(PDO $pdo, int $userId, mixed $rawTagIds): array
+{
+    if (!is_array($rawTagIds) || !$rawTagIds) {
+        return [];
+    }
+    $candidateIds = [];
+    foreach ($rawTagIds as $raw) {
+        $parsed = filter_var($raw, FILTER_VALIDATE_INT);
+        if ($parsed !== false && $parsed > 0) {
+            $candidateIds[(int)$parsed] = (int)$parsed;
+        }
+    }
+    if (!$candidateIds) {
+        return [];
+    }
+    $ids = array_values($candidateIds);
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $pdo->prepare("SELECT tag_id FROM tags WHERE user_id = ? AND tag_id IN ({$placeholders})");
+    $stmt->execute(array_merge([$userId], $ids));
+    return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+}
+
+function sync_transaction_tags(PDO $pdo, int $transactionId, array $tagIds): void
+{
+    $pdo->prepare('DELETE FROM transaction_tags WHERE transaction_id = ?')->execute([$transactionId]);
+    if (!$tagIds) {
+        return;
+    }
+    $stmt = $pdo->prepare('INSERT IGNORE INTO transaction_tags(transaction_id, tag_id) VALUES(?, ?)');
+    foreach ($tagIds as $tagId) {
+        $stmt->execute([$transactionId, $tagId]);
+    }
+}
+
 if ($method === 'GET') {
     $where = ['t.user_id = ?'];
     $params = [$userId];
@@ -74,6 +108,16 @@ if ($method === 'GET') {
         $params[] = $like;
     }
 
+    $tagIdValue = $_GET['tag_id'] ?? '';
+    if ($tagIdValue !== '' && $tagIdValue !== null) {
+        $tagId = filter_var($tagIdValue, FILTER_VALIDATE_INT);
+        if (!$tagId || $tagId < 1) {
+            json_response(['error' => 'Mã thẻ (tag) không hợp lệ.'], 400);
+        }
+        $where[] = 'EXISTS (SELECT 1 FROM transaction_tags tt WHERE tt.transaction_id = t.transaction_id AND tt.tag_id = ?)';
+        $params[] = (int)$tagId;
+    }
+
     $sql = 'SELECT t.transaction_id, t.transaction_date, t.transaction_type, t.amount,
                    t.description, t.reconcile_status, t.wallet_id, t.counter_wallet_id,
                    c.name AS category_name, w.name AS wallet_name, cw.name AS counter_wallet_name,
@@ -87,13 +131,42 @@ if ($method === 'GET') {
             LIMIT 500';
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
+    $transactions = $stmt->fetchAll();
+
+    if ($transactions) {
+        $txIds = array_map(static fn(array $row): int => (int)$row['transaction_id'], $transactions);
+        $placeholders = implode(',', array_fill(0, count($txIds), '?'));
+        $tagStmt = $pdo->prepare(
+            "SELECT tt.transaction_id, tg.tag_id, tg.name
+             FROM transaction_tags tt
+             JOIN tags tg ON tg.tag_id = tt.tag_id
+             WHERE tg.user_id = ? AND tt.transaction_id IN ({$placeholders})
+             ORDER BY tg.name"
+        );
+        $tagStmt->execute(array_merge([$userId], $txIds));
+        $tagsByTx = [];
+        foreach ($tagStmt->fetchAll() as $tagRow) {
+            $tagsByTx[(int)$tagRow['transaction_id']][] = [
+                'tag_id' => (int)$tagRow['tag_id'],
+                'name' => $tagRow['name'],
+            ];
+        }
+        foreach ($transactions as &$tx) {
+            $tx['tags'] = $tagsByTx[(int)$tx['transaction_id']] ?? [];
+        }
+        unset($tx);
+    }
 
     $invoiceStmt = $pdo->prepare(
-        'SELECT invoice_id, matched_tx_id, vendor_name, invoice_date, total_amount,
-                ocr_confidence, similarity_score, status
-         FROM invoices
-         WHERE user_id = ?
-         ORDER BY invoice_id DESC
+        'SELECT i.invoice_id, i.matched_tx_id, i.vendor_name, i.invoice_date, i.total_amount,
+                i.ocr_confidence, i.similarity_score, i.status,
+                mt.transaction_date AS matched_tx_date,
+                mt.amount AS matched_tx_amount,
+                mt.description AS matched_tx_description
+         FROM invoices i
+         LEFT JOIN transactions mt ON mt.transaction_id = i.matched_tx_id AND mt.user_id = i.user_id
+         WHERE i.user_id = ?
+         ORDER BY i.invoice_id DESC
          LIMIT 100'
     );
     $invoiceStmt->execute([$userId]);
@@ -111,7 +184,7 @@ if ($method === 'GET') {
     $candidateStmt->execute([$userId]);
 
     json_response([
-        'transactions' => $stmt->fetchAll(),
+        'transactions' => $transactions,
         'invoices' => $invoiceStmt->fetchAll(),
         'reconcile_candidates' => $candidateStmt->fetchAll(),
     ]);
@@ -201,10 +274,10 @@ if ($method === 'POST') {
         }
         $date = is_string($input['transaction_date'] ?? null) ? trim((string)$input['transaction_date']) : '';
         $type = $input['transaction_type'] ?? '';
-        $amount = is_numeric($input['amount'] ?? null) ? round((float)$input['amount']) : 0;
+        $amount = parse_money_amount($input['amount'] ?? null, false);
         $description = is_string($input['description'] ?? null) ? trim((string)$input['description']) : '';
         $category = is_string($input['category'] ?? null) ? trim((string)$input['category']) : '';
-        if (!is_valid_date($date) || !in_array($type, ['Thu', 'Chi'], true) || $amount <= 0 ||
+        if (!is_valid_date($date) || !in_array($type, ['Thu', 'Chi'], true) || $amount === null ||
             $description === '' || mb_strlen($description) > 255 || mb_strlen($category) > 100) {
             json_response(['error' => 'Dữ liệu giao dịch cập nhật không hợp lệ.'], 400);
         }
@@ -256,6 +329,10 @@ if ($method === 'POST') {
             $transactionId,
             $userId,
         ]);
+        if (array_key_exists('tag_ids', $input)) {
+            $tagIds = resolve_user_tag_ids($pdo, $userId, $input['tag_ids']);
+            sync_transaction_tags($pdo, (int)$transactionId, $tagIds);
+        }
         $pdo->commit();
 
         audit_log($pdo, $userId, 'update', 'transaction', (string)$transactionId, [
@@ -271,10 +348,7 @@ if ($method === 'POST') {
 
     $dateValue = $input['transaction_date'] ?? '';
     $date = is_string($dateValue) ? trim($dateValue) : '';
-    $amountValue = $input['amount'] ?? null;
-    $amount = is_int($amountValue) || is_float($amountValue) || is_string($amountValue)
-        ? filter_var($amountValue, FILTER_VALIDATE_FLOAT)
-        : false;
+    $amount = parse_money_amount($input['amount'] ?? null, false);
     $type = $input['transaction_type'] ?? '';
     $descriptionValue = $input['description'] ?? '';
     $categoryValue = $input['category'] ?? '';
@@ -284,8 +358,8 @@ if ($method === 'POST') {
     if (!is_valid_date($date)) {
         json_response(['error' => 'Ngày giao dịch phải có định dạng YYYY-MM-DD hợp lệ.'], 400);
     }
-    if (!is_string($type) || !in_array($type, ['Thu', 'Chi'], true) || $amount === false || $amount <= 0) {
-        json_response(['error' => 'Loại giao dịch hoặc số tiền không hợp lệ.'], 400);
+    if (!is_string($type) || !in_array($type, ['Thu', 'Chi'], true) || $amount === null) {
+        json_response(['error' => 'Loại giao dịch hoặc số tiền không hợp lệ (1 – 999.999.999.999.999 đ).'], 400);
     }
     if (($descriptionValue !== null && !is_string($descriptionValue)) ||
         ($categoryValue !== null && !is_string($categoryValue)) ||
@@ -295,6 +369,9 @@ if ($method === 'POST') {
 
     $walletId = resolve_user_wallet($pdo, $userId, $input['wallet_id'] ?? null);
     $categoryResult = category_result_for($pdo, $userId, $category, $type, $description);
+    $tagIds = resolve_user_tag_ids($pdo, $userId, $input['tag_ids'] ?? []);
+
+    $pdo->beginTransaction();
     $stmt = $pdo->prepare(
         'INSERT INTO transactions
            (user_id, wallet_id, category_id, transaction_type, transaction_date, amount, description,
@@ -307,16 +384,20 @@ if ($method === 'POST') {
         $categoryResult['category_id'],
         $type,
         $date,
-        round((float)$amount),
+        $amount,
         $description,
         $categoryResult['confidence'],
         $categoryResult['explanation'],
         $categoryResult['source'],
     ]);
     $transactionId = (int)$pdo->lastInsertId();
+    if ($tagIds) {
+        sync_transaction_tags($pdo, $transactionId, $tagIds);
+    }
+    $pdo->commit();
     audit_log($pdo, $userId, 'create', 'transaction', (string)$transactionId, [
         'type' => $type,
-        'amount' => round((float)$amount),
+        'amount' => $amount,
     ]);
     json_response(['success' => true, 'transaction_id' => $transactionId], 201);
 }

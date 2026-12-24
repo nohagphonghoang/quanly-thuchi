@@ -34,11 +34,11 @@ foreach ($rows as $row) {
     }
     $date = is_string($row['transaction_date'] ?? null) ? trim((string)$row['transaction_date']) : '';
     $type = $row['transaction_type'] ?? '';
-    $amount = is_numeric($row['amount'] ?? null) ? round((float)$row['amount']) : 0;
+    $amount = parse_money_amount($row['amount'] ?? null, false);
     $description = is_string($row['description'] ?? null) ? trim((string)$row['description']) : '';
     $category = is_string($row['category'] ?? null) ? trim((string)$row['category']) : '';
     if (!is_valid_date($date) || !in_array($type, ['Thu', 'Chi'], true) ||
-        $amount <= 0 || $description === '' || mb_strlen($description) > 255 || mb_strlen($category) > 100) {
+        $amount === null || $description === '' || mb_strlen($description) > 255 || mb_strlen($category) > 100) {
         $skipped++;
         continue;
     }

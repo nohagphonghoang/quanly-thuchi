@@ -62,7 +62,33 @@ $incomeStmt = $pdo->prepare(
        AND transaction_date >= ? AND transaction_date < ?"
 );
 $incomeStmt->execute([$userId, $monthStart, $nextStart]);
-$income = (float)$incomeStmt->fetchColumn();
+$currentMonthIncome = (float)$incomeStmt->fetchColumn();
+
+$referenceIncome = $currentMonthIncome;
+$referenceIncomeNote = "Thu nhập tháng {$month}";
+if ($scope === 'next_month') {
+    $avgIncomeStmt = $pdo->prepare(
+        "SELECT AVG(monthly_total) AS avg_income, COUNT(*) AS month_cnt
+         FROM (
+           SELECT DATE_FORMAT(transaction_date, '%Y-%m') AS ym, SUM(amount) AS monthly_total
+           FROM transactions
+           WHERE user_id = ? AND transaction_type = 'Thu'
+             AND transaction_date >= ? AND transaction_date < ?
+           GROUP BY ym
+         ) sub"
+    );
+    $avgIncomeStmt->execute([
+        $userId,
+        $selected->modify('-3 months')->format('Y-m-01'),
+        $monthStart,
+    ]);
+    $avgRow = $avgIncomeStmt->fetch();
+    if ($avgRow && (int)$avgRow['month_cnt'] > 0 && (float)$avgRow['avg_income'] > 0) {
+        $referenceIncome = (float)$avgRow['avg_income'];
+        $cnt = (int)$avgRow['month_cnt'];
+        $referenceIncomeNote = "Thu nhập trung bình {$cnt} tháng gần nhất";
+    }
+}
 
 $spentStmt = $pdo->prepare(
     "SELECT COALESCE(SUM(amount), 0) FROM transactions
@@ -92,6 +118,8 @@ json_response([
     'category_forecast' => round($categoryForecast),
     'reduction' => round($reduction),
     'adjusted_estimated_total' => round($adjusted),
-    'estimated_balance' => round($income - $adjusted),
+    'reference_income' => round($referenceIncome),
+    'reference_income_note' => $referenceIncomeNote,
+    'estimated_balance' => round($referenceIncome - $adjusted),
     'note' => $note,
 ]);

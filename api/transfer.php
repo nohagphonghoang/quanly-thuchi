@@ -14,13 +14,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 $input = request_json();
 $from = filter_var($input['from_wallet_id'] ?? null, FILTER_VALIDATE_INT);
 $to = filter_var($input['to_wallet_id'] ?? null, FILTER_VALIDATE_INT);
-$amount = is_numeric($input['amount'] ?? null) ? round((float)$input['amount']) : 0;
+$amount = parse_money_amount($input['amount'] ?? null, false);
 $description = is_string($input['description'] ?? null) ? trim((string)$input['description']) : 'Chuyển tiền nội bộ';
 $date = is_string($input['transaction_date'] ?? null) && trim((string)$input['transaction_date']) !== ''
     ? trim((string)$input['transaction_date'])
     : date('Y-m-d');
 
-if (!$from || !$to || $from === $to || $amount <= 0 || $description === '' || mb_strlen($description) > 255 || !is_valid_date($date)) {
+if (!$from || !$to || $from === $to || $amount === null || $description === '' || mb_strlen($description) > 255 || !is_valid_date($date)) {
     json_response(['error' => 'Thông tin chuyển tiền không hợp lệ.'], 400);
 }
 
