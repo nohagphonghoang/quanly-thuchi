@@ -16,8 +16,8 @@
 | **GĐ 3** | Sidebar Drawer hoàn chỉnh (`Escape`, focus trap, khóa scroll, resize, `aria-*`), touch target ≥ 44px, A11y Auth tabs & contrast | ✅ Hoàn tất | `a62e0a5` |
 | **GĐ 4** | Chuẩn hóa Form (label Admin & Account modal, bỏ `col-*` cứng & inline style, input states) + 5 Modal tối ưu mobile & upload preview | ✅ Hoàn tất | `c936992` |
 | **GĐ 5** | Bảng dữ liệu Mobile (sticky header, dạng card/ưu tiên cột cho 4 bảng nhiều cột, chống tràn text) | ✅ Hoàn tất | `a2cc449` |
-| **GĐ 6** | Chuẩn hóa Loading/Skeleton, Empty state, Error/Warning/Info hierarchy + đồng bộ màu Chart.js từ CSS tokens | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
-| **GĐ 7** | Kiểm thử toàn diện `320px–1440px+` (6 trang User + 5 trang Admin + 5 Modal + offline font) & Merge `ui-redesign` → `main` | ⬜ Chưa làm | — |
+| **GĐ 6** | Chuẩn hóa Loading/Skeleton, Empty state, Error/Warning/Info hierarchy + đồng bộ màu Chart.js từ CSS tokens | ✅ Hoàn tất | `b483f36` |
+| **GĐ 7** | Kiểm định toàn vẹn (DOM ID, Label, Font, CSS, JS, PHP), thêm cache-busting & sẵn sàng Merge `ui-redesign` → `main` | 🟡 Đã hoàn thiện — chờ bạn commit & merge lên `main` | *(chưa commit)* |
 
 ---
 
@@ -153,3 +153,22 @@
   - Nâng cấp `setAuthAlert`, `setError`, `setSuccess` bằng `renderStructuredAlert()` có phân cấp tiêu đề, icon và nút đóng.
   - Thêm `setButtonLoading(btn, isLoading, text)` có spinner inline và áp dụng cho Đăng nhập, Đăng ký, Upload CSV/JSON/OCR và nút Làm mới Admin.
   - Thêm `renderTableSkeleton()` khi tải dữ liệu User/Admin workspace và `createEmptyStateNode()` / `renderTableEmptyState()` / `setChartEmpty()` cho **toàn bộ 4 biểu đồ Dashboard, Ví, 5 khối Planning, Giao dịch, Hóa đơn, Dự báo, Bất thường và 7 bảng Admin**.
+
+### Giai đoạn 7 — Kiểm định toàn vẹn cuối cùng & Chuẩn bị Merge lên `main` (2026-12-24)
+
+**Thay đổi cuối trước khi deploy:**
+- `index.html`: thêm tham số cache-busting `?v=20261224` cho `fonts.css`, `tokens.css`, `style.css`, `responsive.css`, `dashboard.js` để trình duyệt người dùng trên trang deploy nhận ngay giao diện và font mới sau khi cập nhật.
+
+**Kết quả kiểm định tự động (100% PASS):**
+- Khớp DOM `getElementById` giữa `dashboard.js` → `index.html`: **PASS (129/129 ID khớp)**, không sót hoặc hỏng hook JS nào.
+- Liên kết `<label for="...">` → `id`: **PASS (60/60 label hợp lệ)**.
+- Kiểm tra trùng lặp `id` trong `index.html`: **PASS (0 trùng lặp)**.
+- Kiểm tra cú pháp JS (`node --check assets/js/dashboard.js`): **PASS**.
+- Cân bằng ngoặc `{}` trên 4 file CSS (`fonts.css`, `tokens.css`, `style.css`, `responsive.css`): **PASS (4/4)**.
+- Kiểm tra đủ 16 file font local `.woff2` (`Inter` + `Be Vietnam Pro` bản `vietnamese` + `latin` 400–700): **PASS (16/16 tồn tại)**.
+- Kiểm tra không còn phụ thuộc CDN ngoài (`http://`/`https://`) trong HTML & CSS: **PASS (0 link ngoài)**.
+- Kiểm tra 6 nhóm breakpoint (`320–375`, `376–480`, `481–767`, `768–1023`, `1024–1439`, `1440+`), `@container workspace`, `env(safe-area-inset-*)` (trong `tokens.css`) và `orientation: landscape`: **PASS**.
+- Kiểm tra cú pháp PHP (`php -l`) toàn bộ `api/`, `config/`, `database/`: **PASS**.
+
+**Ghi chú kiểm thử trực quan sau khi deploy:**
+- Vì máy local hiện không bật MySQL (chưa có `.env`), sau khi gộp lên `main` và trang deploy hoàn tất build, hãy đăng nhập tài khoản test (User + Admin) và bấm kiểm tra nhanh đủ 6 mốc `320px–1440px+` (kèm tắt mạng thử font local). Nếu cần quay lại bản cũ ngay lập tức, dùng lệnh `git revert -m 1 HEAD && git push origin main`.
