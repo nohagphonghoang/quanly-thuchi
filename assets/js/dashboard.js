@@ -906,8 +906,7 @@ async function loadPlanningResources() {
     const pct = g.target_amount > 0 ? Math.min(100, Math.round(Number(g.saved_amount) / Number(g.target_amount) * 100)) : 0;
     const progCell = row.insertCell();
     const barWrap = document.createElement('div');
-    barWrap.className = 'progress';
-    barWrap.style.height = '8px';
+    barWrap.className = 'progress progress-thin';
     const bar = document.createElement('div');
     bar.className = 'progress-bar bg-success';
     bar.style.width = `${pct}%`;
@@ -942,8 +941,7 @@ async function loadPlanningResources() {
       label.textContent = `#${t.name}`;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn-close';
-      btn.style.fontSize = '0.58rem';
+      btn.className = 'btn-close tag-chip-close';
       btn.setAttribute('aria-label', `Xóa tag ${t.name}`);
       btn.addEventListener('click', () => deletePlanningItem('tags', t.tag_id, `Xóa tag "${t.name}"?`));
       chip.append(label, btn);
@@ -983,19 +981,150 @@ async function refreshUserWorkspace() {
   }
 }
 
+function formatFileSize(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+const activeUploadPreviewUrls = new Map();
+
+function renderUploadPreview(input) {
+  if (!input) return;
+  const preview = document.getElementById(`${input.id}Preview`);
+  if (!preview) return;
+
+  const prevUrl = activeUploadPreviewUrls.get(input.id);
+  if (prevUrl) {
+    URL.revokeObjectURL(prevUrl);
+    activeUploadPreviewUrls.delete(input.id);
+  }
+
+  const file = input.files && input.files[0];
+  preview.replaceChildren();
+  if (!file) {
+    preview.hidden = true;
+    return;
+  }
+
+  if (file.type && file.type.startsWith('image/')) {
+    const img = document.createElement('img');
+    const url = URL.createObjectURL(file);
+    activeUploadPreviewUrls.set(input.id, url);
+    img.src = url;
+    img.alt = file.name;
+    img.className = 'upload-preview-thumb';
+    preview.append(img);
+  } else {
+    const iconBox = document.createElement('div');
+    iconBox.className = 'upload-preview-icon';
+    const icon = document.createElement('i');
+    icon.className = file.name.toLowerCase().endsWith('.pdf') ? 'bi bi-file-earmark-pdf' : 'bi bi-file-earmark-text';
+    icon.setAttribute('aria-hidden', 'true');
+    iconBox.append(icon);
+    preview.append(iconBox);
+  }
+
+  const meta = document.createElement('div');
+  meta.className = 'upload-preview-meta';
+  const nameEl = document.createElement('div');
+  nameEl.className = 'upload-preview-name';
+  nameEl.textContent = file.name;
+  const sizeEl = document.createElement('div');
+  sizeEl.className = 'upload-preview-size';
+  sizeEl.textContent = `${formatFileSize(file.size)}${file.type ? ` • ${file.type}` : ''}`;
+  meta.append(nameEl, sizeEl);
+
+  const clearBtn = document.createElement('button');
+  clearBtn.type = 'button';
+  clearBtn.className = 'btn btn-sm btn-outline-secondary';
+  clearBtn.textContent = 'Bỏ chọn';
+  clearBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    input.value = '';
+    renderUploadPreview(input);
+  });
+
+  preview.append(meta, clearBtn);
+  preview.hidden = false;
+}
+
+function initUploadDropzones() {
+  document.querySelectorAll('.upload-dropzone[data-upload-for]').forEach((zone) => {
+    const input = document.getElementById(zone.dataset.uploadFor);
+    if (!input) return;
+
+    input.addEventListener('change', () => renderUploadPreview(input));
+
+    const form = input.closest('form');
+    if (form) {
+      form.addEventListener('reset', () => {
+        setTimeout(() => renderUploadPreview(input), 0);
+      });
+    }
+
+    ['dragenter', 'dragover'].forEach((evtName) => {
+      zone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        zone.classList.add('is-dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evtName) => {
+      zone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        zone.classList.remove('is-dragover');
+      });
+    });
+
+    zone.addEventListener('drop', (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length) {
+        try {
+          const dt = new DataTransfer();
+          dt.items.add(files[0]);
+          input.files = dt.files;
+          renderUploadPreview(input);
+        } catch (_err) {
+          // Fallback if DataTransfer is restricted
+        }
+      }
+    });
+  });
+}
+
 async function submitUpload(form, endpoint, resultId, label) {
   const result = document.getElementById(resultId);
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const originalText = submitBtn ? submitBtn.textContent : '';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.setAttribute('aria-busy', 'true');
+    submitBtn.textContent = 'Đang xử lý...';
+  }
   result.textContent = 'Đang tải và xử lý...';
+  result.className = 'small mt-3 text-secondary';
   try {
     const payload = await requestJson(endpoint, { method: 'POST', body: new FormData(form) });
     const details = payload.imported !== undefined
       ? `Đã nhập ${payload.imported} giao dịch${payload.skipped ? `, bỏ qua ${payload.skipped} dòng` : ''}.`
       : `Đã xử lý hóa đơn: ${payload.status === 'Matched' ? 'đã khớp' : (payload.status === 'Pending' ? 'chờ duyệt' : 'chưa khớp')}.`;
     result.textContent = [details, ...(payload.warnings || [])].join(' ');
+    result.className = 'small mt-3 text-success fw-medium';
     form.reset();
     await refreshUserWorkspace();
   } catch (error) {
     result.textContent = `${label}: ${error.message}`;
+    result.className = 'small mt-3 text-danger fw-medium';
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.removeAttribute('aria-busy');
+      submitBtn.textContent = originalText;
+    }
   }
 }
 
@@ -1050,8 +1179,8 @@ async function loadAdminUsers() {
 
     const roleCell = row.insertCell();
     const roleSelect = document.createElement('select');
-    roleSelect.className = 'form-select form-select-sm';
-    roleSelect.style.width = 'auto';
+    roleSelect.className = 'form-select form-select-sm role-select-compact';
+    roleSelect.setAttribute('aria-label', `Vai trò của ${u.full_name}`);
     ['user', 'admin'].forEach((r) => {
       const opt = document.createElement('option');
       opt.value = r;
@@ -1567,6 +1696,7 @@ function bindEvents() {
     event.preventDefault();
     submitUpload(event.currentTarget, 'api/upload_invoice.php', 'invoiceResult', 'OCR thất bại');
   });
+  initUploadDropzones();
   document.getElementById('printReport').addEventListener('click', () => window.print());
 
   document.getElementById('walletForm').addEventListener('submit', async (event) => {

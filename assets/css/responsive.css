@@ -407,6 +407,20 @@
     width: 100%;
   }
 
+  .filter-bar {
+    width: 100%;
+  }
+
+  .filter-search-input {
+    min-width: 0;
+    flex: 1 1 180px;
+  }
+
+  .planning-form,
+  .planning-form-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .app-content {
     padding: var(--space-4) max(var(--space-4), var(--safe-right)) calc(var(--space-5) + var(--safe-bottom)) max(var(--space-4), var(--safe-left));
   }
@@ -472,6 +486,66 @@
 
   #adminTopbarTools #refreshAdminBtn {
     width: 100%;
+  }
+
+  /* Forms & Planning single-column on narrow phones (<= 480px) */
+  .planning-form,
+  .planning-form-3,
+  .planning-form-tag,
+  .profile-inline-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filter-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filter-select-compact,
+  .filter-search-input,
+  .filter-submit-btn {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .form-action-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-action-group > .btn {
+    width: 100%;
+  }
+
+  /* Mobile Modal Optimization + Safe Area (<= 480px) */
+  .modal-dialog {
+    margin: var(--space-3);
+    margin-bottom: max(var(--space-3), var(--safe-bottom));
+  }
+
+  .modal-header {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .modal-body {
+    padding: var(--space-4);
+  }
+
+  .modal-footer {
+    padding: var(--space-3) var(--space-4);
+    padding-bottom: calc(var(--space-3) + var(--safe-bottom));
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .modal-footer > .btn {
+    width: 100%;
+    margin: 0;
+    min-height: var(--touch-min);
+  }
+
+  .upload-dropzone {
+    padding: var(--space-4) var(--space-3);
   }
 
   .chart-wrap {
@@ -582,5 +656,13 @@
   .chart-wrap,
   .chart-wrap-short {
     height: 190px;
+  }
+
+  .modal-dialog {
+    margin: var(--space-2) auto;
+  }
+
+  .modal-body {
+    padding: var(--space-3) var(--space-4);
   }
 }

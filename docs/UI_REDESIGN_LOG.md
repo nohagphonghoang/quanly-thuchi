@@ -12,9 +12,9 @@
 | :--- | :--- | :--- | :--- |
 | **GĐ 0** | Tạo nhánh `ui-redesign` và đẩy lên `origin/ui-redesign` | ✅ Hoàn tất | *(khởi tạo từ `2a537ed`)* |
 | **GĐ 1** | Font local (`Inter` + `Be Vietnam Pro`), vendor offline, Design Tokens, Typography & bỏ gradient/hiệu ứng thừa | ✅ Hoàn tất | `cb445b8` |
-| **GĐ 2** | 6 nhóm Breakpoints (`320–1440+`), Container Queries cho `.app-main`, KPI/Topbar/`month-control`, safe-area & xoay ngang | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
-| **GĐ 3** | Sidebar Drawer hoàn chỉnh (`Escape`, focus trap, khóa scroll, resize, `aria-*`), touch target ≥ 44px, A11y Auth tabs & contrast | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
-| **GĐ 4** | Chuẩn hóa Form (label Admin & Account modal, bỏ `col-*` cứng & inline style, input states) + 5 Modal tối ưu mobile & upload preview | ⬜ Chưa làm | — |
+| **GĐ 2** | 6 nhóm Breakpoints (`320–1440+`), Container Queries cho `.app-main`, KPI/Topbar/`month-control`, safe-area & xoay ngang | ✅ Hoàn tất | `a62e0a5` |
+| **GĐ 3** | Sidebar Drawer hoàn chỉnh (`Escape`, focus trap, khóa scroll, resize, `aria-*`), touch target ≥ 44px, A11y Auth tabs & contrast | ✅ Hoàn tất | `a62e0a5` |
+| **GĐ 4** | Chuẩn hóa Form (label Admin & Account modal, bỏ `col-*` cứng & inline style, input states) + 5 Modal tối ưu mobile & upload preview | 🟡 Đã sửa — chờ bạn commit | *(chưa commit)* |
 | **GĐ 5** | Bảng dữ liệu Mobile (sticky header, dạng card/ưu tiên cột cho 4 bảng nhiều cột, chống tràn text) | ⬜ Chưa làm | — |
 | **GĐ 6** | Chuẩn hóa Loading/Skeleton, Empty state, Error/Warning/Info hierarchy + đồng bộ màu Chart.js từ CSS tokens | ⬜ Chưa làm | — |
 | **GĐ 7** | Kiểm thử toàn diện `320px–1440px+` (6 trang User + 5 trang Admin + 5 Modal + offline font) & Merge `ui-redesign` → `main` | ⬜ Chưa làm | — |
@@ -103,3 +103,21 @@
   - Viết hoàn chỉnh `openMobileSidebar()`, `closeMobileSidebar({ restoreFocus })`, `handleDrawerKeydown()` (đóng bằng `Escape`, focus trap `Tab`/`Shift+Tab` trong drawer, tự đóng khi resize vượt `>= 1024px`, tự đóng khi mở modal Tài khoản hoặc đăng xuất).
   - Nâng cấp bộ chuyển tab đăng nhập/đăng ký cập nhật `aria-selected`, `tabindex` và hỗ trợ phím mũi tên trái/phải, `Home`/`End`.
   - Cập nhật `aria-current="page"` trong `switchSection()` và `aria-pressed`/`aria-label` khi ẩn/hiện mật khẩu.
+
+### Giai đoạn 4 — Chuẩn hóa Form, Planning, Xóa inline style & Tối ưu 5 Modal (2026-12-24)
+
+**File đã chỉnh sửa:**
+- `index.html`:
+  - Xóa sạch toàn bộ 8 `style="..."` inline (auth lead/footnote, email sidebar, footer actions, filter select/search, scroll bảng danh mục, lọc log admin) → thay bằng CSS class chuẩn.
+  - Bổ sung đầy đủ `<label for="...">` + `id="..."` cho tất cả form trước đây chỉ dùng placeholder: 5 form trong **Ngân sách & Kế hoạch**, **Ví & Chuyển tiền**, **Mô phỏng What-if**, 3 form **Admin** (Tạo tài khoản, Danh mục chuẩn, Nhãn ML), **Modal Tài khoản** và **Modal JSON**.
+  - Thay `col-4/col-3/col-2` cứng ở Planning bằng `.planning-form` (lưới thích ứng 1 cột trên `<=480px`), thay `col-6` cứng ở Giao dịch, Ví, Mô phỏng và Modal Sửa giao dịch thành `col-12 col-sm-6`.
+  - Làm rõ ngữ cảnh nút ngắn trên mobile (`Lưu` → `Lưu ngân sách` / `Lưu họ tên`, `Thêm` → `Thêm định kỳ` / `Thêm mục tiêu` / `Thêm danh mục`, `Tạo` → `Tạo tài khoản`, `Lọc` → `Lọc giao dịch`).
+  - Nâng cấp 5 modal (`accountModal`, `editTransactionModal`, `csvModal`, `invoiceModal`, `jsonModal`) với `modal-dialog-centered modal-dialog-scrollable` và vùng `.upload-dropzone` kéo-thả + preview cho 3 modal upload.
+- `assets/css/style.css` & `assets/css/responsive.css`:
+  - Chuẩn hóa trạng thái form control: `:disabled`, `.is-invalid`/`:user-invalid`, `.form-help`, `.form-feedback-error`, `.btn[aria-busy="true"]`.
+  - Thêm style cho `.planning-form`, `.filter-bar`, `.upload-dropzone`, `.upload-preview`.
+  - Trên mobile (`<= 480px`): toàn bộ form Planning/Filter/Profile/Admin chuyển 1 cột gọn gàng; footer modal tự xếp dọc full-width (nút hành động chính lên trước, cao ≥ 44px) kèm padding `safe-area-inset-bottom`.
+- `assets/js/dashboard.js`:
+  - Xóa 3 dòng `.style.*` cứng (`barWrap.style.height`, `btn.style.fontSize`, `roleSelect.style.width`) → thay bằng CSS class (chỉ giữ `bar.style.width` cho thanh tiến độ dữ liệu động) và thêm `aria-label` cho select vai trò.
+  - Bổ sung `initUploadDropzones()` & `renderUploadPreview()` hỗ trợ kéo-thả file, hiển thị tên/dung lượng/ảnh thumbnail (cho hóa đơn OCR) và nút `Bỏ chọn`.
+  - Nâng cấp `submitUpload()` tự khóa nút + hiển thị trạng thái đang xử lý + đổi màu kết quả thành công/lỗi rõ ràng.

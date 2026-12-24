@@ -25,7 +25,7 @@
           <span>FINGUARD PERSONAL FINANCE</span>
         </div>
         <h1 class="h2 fw-bold mt-4 mb-2">Kiểm soát dòng tiền thông minh &amp; an toàn</h1>
-        <p class="mb-0" style="color:rgba(248,250,252,.78);font-size:.92rem;">
+        <p class="auth-brand-lead mb-0">
           Theo dõi thu chi đa ví, đối soát hóa đơn OCR, dự báo chi tiêu 3 lớp và phát hiện bất thường bằng Machine Learning.
         </p>
         <ul class="auth-feature-list">
@@ -43,7 +43,7 @@
           </li>
         </ul>
       </div>
-      <div class="small" style="color:rgba(248,250,252,.6);">
+      <div class="auth-brand-footnote small">
         Bảo vệ phiên làm việc với CSRF Token, Cookie HttpOnly &amp; Audit Logging.
       </div>
     </aside>
@@ -150,11 +150,11 @@
         <div id="userAvatar" class="user-avatar">U</div>
         <div class="min-w-0 flex-grow-1">
           <div id="currentUserName" class="fw-semibold text-white text-truncate small"></div>
-          <div id="currentUserEmail" class="text-secondary text-truncate" style="font-size:.74rem;"></div>
+          <div id="currentUserEmail" class="sidebar-user-email text-truncate"></div>
         </div>
         <span id="currentUserRole" class="badge text-bg-primary"></span>
       </div>
-      <div class="d-grid gap-1" style="grid-template-columns:1fr 1fr;">
+      <div class="sidebar-footer-actions">
         <button id="accountButton" class="btn btn-sm btn-outline-light" type="button" data-bs-toggle="modal" data-bs-target="#accountModal">
           <i class="bi bi-person-gear me-1"></i>Tài khoản
         </button>
@@ -308,12 +308,12 @@
               <h2 class="section-title mb-1">Ghi nhận giao dịch mới</h2>
               <p class="section-sub mb-3">Để trống Danh mục nếu muốn Machine Learning tự phân loại từ mô tả.</p>
               <form id="addTransactionForm" class="form-panel row g-2 align-items-end">
-                <div class="col-6 col-md-2"><label class="form-label" for="transactionDate">Ngày</label><input id="transactionDate" name="transaction_date" type="date" class="form-control" required></div>
-                <div class="col-6 col-md-2"><label class="form-label" for="transactionType">Loại</label><select id="transactionType" name="transaction_type" class="form-select"><option value="Chi">Chi tiêu</option><option value="Thu">Thu nhập</option></select></div>
-                <div class="col-6 col-md-2"><label class="form-label" for="transactionWallet">Ví</label><select id="transactionWallet" name="wallet_id" class="form-select"></select></div>
-                <div class="col-6 col-md-2"><label class="form-label" for="transactionAmount">Số tiền (đ)</label><input id="transactionAmount" name="amount" type="number" class="form-control" min="1" step="1" placeholder="50000" required></div>
-                <div class="col-6 col-md-2"><label class="form-label" for="transactionCategory">Danh mục</label><input id="transactionCategory" name="category" list="categoryDatalist" class="form-control" maxlength="100" placeholder="Tự động ML"></div>
-                <div class="col-6 col-md-2 d-grid"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Lưu giao dịch</button></div>
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionDate">Ngày</label><input id="transactionDate" name="transaction_date" type="date" class="form-control" required></div>
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionType">Loại</label><select id="transactionType" name="transaction_type" class="form-select"><option value="Chi">Chi tiêu</option><option value="Thu">Thu nhập</option></select></div>
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionWallet">Ví</label><select id="transactionWallet" name="wallet_id" class="form-select"></select></div>
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionAmount">Số tiền (đ)</label><input id="transactionAmount" name="amount" type="number" class="form-control" min="1" step="1" placeholder="50000" required></div>
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionCategory">Danh mục</label><input id="transactionCategory" name="category" list="categoryDatalist" class="form-control" maxlength="100" placeholder="Tự động ML"></div>
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2 d-grid"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Lưu giao dịch</button></div>
                 <div class="col-12"><label class="form-label" for="transactionDescription">Mô tả giao dịch</label><input id="transactionDescription" name="description" class="form-control" maxlength="255" placeholder="Ví dụ: Ăn trưa cơm văn phòng, Đổ xăng xe máy..." required></div>
               </form>
               <datalist id="categoryDatalist"></datalist>
@@ -327,15 +327,15 @@
                   <h2 class="section-title mb-0">Danh sách giao dịch trong kỳ</h2>
                   <p class="section-sub">Tối đa 500 giao dịch mới nhất khớp bộ lọc.</p>
                 </div>
-                <form id="transactionFilter" class="d-flex flex-wrap gap-2">
-                  <select id="typeFilter" class="form-select form-select-sm" style="width:auto;" aria-label="Loại giao dịch">
+                <form id="transactionFilter" class="filter-bar">
+                  <select id="typeFilter" class="form-select form-select-sm filter-select-compact" aria-label="Loại giao dịch">
                     <option value="">Tất cả loại</option>
                     <option value="Thu">Thu nhập</option>
                     <option value="Chi">Chi tiêu</option>
                     <option value="Transfer">Chuyển ví</option>
                   </select>
-                  <input id="searchFilter" class="form-control form-control-sm" style="min-width:210px;" type="search" placeholder="Tìm mô tả, danh mục, ví...">
-                  <button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-search me-1"></i>Lọc</button>
+                  <input id="searchFilter" class="form-control form-control-sm filter-search-input" type="search" aria-label="Tìm giao dịch" placeholder="Tìm mô tả, danh mục, ví...">
+                  <button class="btn btn-outline-primary btn-sm filter-submit-btn" type="submit"><i class="bi bi-search me-1"></i>Lọc giao dịch</button>
                 </form>
               </div>
               <div class="table-responsive">
@@ -381,10 +381,10 @@
                   <h2 class="section-title mb-1">Thêm ví / tài khoản mới</h2>
                   <p class="section-sub mb-3">Số dư hiện tại tự tính từ số dư đầu + toàn bộ giao dịch.</p>
                   <form id="walletForm" class="row g-2">
-                    <div class="col-12"><label class="form-label">Tên ví</label><input name="name" class="form-control" placeholder="Ví dụ: MoMo, Techcombank..." maxlength="100" required></div>
-                    <div class="col-6"><label class="form-label">Loại ví</label><select name="wallet_type" class="form-select"><option value="cash">Tiền mặt</option><option value="bank">Ngân hàng</option><option value="ewallet">Ví điện tử</option><option value="other">Khác</option></select></div>
-                    <div class="col-6"><label class="form-label">Số dư đầu kỳ (đ)</label><input name="opening_balance" type="number" min="0" value="0" class="form-control" required></div>
-                    <div class="col-12 d-grid mt-2"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Tạo ví</button></div>
+                    <div class="col-12"><label class="form-label" for="walletName">Tên ví</label><input id="walletName" name="name" class="form-control" placeholder="Ví dụ: MoMo, Techcombank..." maxlength="100" required></div>
+                    <div class="col-12 col-sm-6"><label class="form-label" for="walletType">Loại ví</label><select id="walletType" name="wallet_type" class="form-select"><option value="cash">Tiền mặt</option><option value="bank">Ngân hàng</option><option value="ewallet">Ví điện tử</option><option value="other">Khác</option></select></div>
+                    <div class="col-12 col-sm-6"><label class="form-label" for="walletOpeningBalance">Số dư đầu kỳ (đ)</label><input id="walletOpeningBalance" name="opening_balance" type="number" min="0" value="0" class="form-control" required></div>
+                    <div class="col-12 d-grid mt-2"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Tạo ví mới</button></div>
                   </form>
                 </div>
               </article>
@@ -395,11 +395,11 @@
                   <h2 class="section-title mb-1">Chuyển tiền nội bộ giữa 2 ví</h2>
                   <p class="section-sub mb-3">Giao dịch chuyển ví cập nhật đồng thời 2 ví và không tính vào Tổng Thu/Chi.</p>
                   <form id="transferForm" class="row g-2">
-                    <div class="col-md-6"><label class="form-label">Ví nguồn</label><select id="transferFrom" name="from_wallet_id" class="form-select" required></select></div>
-                    <div class="col-md-6"><label class="form-label">Ví đích</label><select id="transferTo" name="to_wallet_id" class="form-select" required></select></div>
-                    <div class="col-md-4"><label class="form-label">Số tiền (đ)</label><input name="amount" type="number" min="1" class="form-control" placeholder="500000" required></div>
-                    <div class="col-md-4"><label class="form-label">Ngày chuyển</label><input name="transaction_date" id="transferDate" type="date" class="form-control" required></div>
-                    <div class="col-md-4"><label class="form-label">Ghi chú</label><input name="description" class="form-control" value="Chuyển tiền nội bộ" maxlength="255" required></div>
+                    <div class="col-12 col-sm-6"><label class="form-label" for="transferFrom">Ví nguồn</label><select id="transferFrom" name="from_wallet_id" class="form-select" required></select></div>
+                    <div class="col-12 col-sm-6"><label class="form-label" for="transferTo">Ví đích</label><select id="transferTo" name="to_wallet_id" class="form-select" required></select></div>
+                    <div class="col-12 col-sm-6 col-md-4"><label class="form-label" for="transferAmount">Số tiền (đ)</label><input id="transferAmount" name="amount" type="number" min="1" class="form-control" placeholder="500000" required></div>
+                    <div class="col-12 col-sm-6 col-md-4"><label class="form-label" for="transferDate">Ngày chuyển</label><input name="transaction_date" id="transferDate" type="date" class="form-control" required></div>
+                    <div class="col-12 col-md-4"><label class="form-label" for="transferDesc">Ghi chú</label><input id="transferDesc" name="description" class="form-control" value="Chuyển tiền nội bộ" maxlength="255" required></div>
                     <div class="col-12 d-grid mt-2"><button class="btn btn-outline-primary" type="submit"><i class="bi bi-arrow-left-right me-1"></i>Thực hiện chuyển tiền</button></div>
                   </form>
                 </div>
@@ -415,11 +415,22 @@
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-2">Ngân sách tháng</h2>
-                  <form id="budgetForm" class="row g-2 mb-3">
-                    <div class="col-4"><select id="budgetCategory" name="category_id" class="form-select form-select-sm" required></select></div>
-                    <div class="col-3"><input id="budgetMonth" name="month_year" type="month" class="form-control form-control-sm" required></div>
-                    <div class="col-3"><input name="limit_amount" type="number" min="0" class="form-control form-control-sm" placeholder="Hạn mức (đ)" required></div>
-                    <div class="col-2 d-grid"><button class="btn btn-primary btn-sm" type="submit">Lưu</button></div>
+                  <form id="budgetForm" class="form-panel planning-form mb-3">
+                    <div class="planning-field">
+                      <label class="form-label" for="budgetCategory">Danh mục</label>
+                      <select id="budgetCategory" name="category_id" class="form-select form-select-sm" required></select>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="budgetMonth">Tháng áp dụng</label>
+                      <input id="budgetMonth" name="month_year" type="month" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="budgetLimitAmount">Hạn mức (đ)</label>
+                      <input id="budgetLimitAmount" name="limit_amount" type="number" min="0" class="form-control form-control-sm" placeholder="Ví dụ: 3000000" required>
+                    </div>
+                    <div class="planning-action">
+                      <button class="btn btn-primary btn-sm w-100" type="submit">Lưu ngân sách</button>
+                    </div>
                   </form>
                   <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Tháng</th><th>Danh mục</th><th class="text-end">Hạn mức</th><th></th></tr></thead><tbody id="budgetRows"></tbody></table></div>
                 </div>
@@ -430,13 +441,30 @@
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-2">Khoản chi định kỳ</h2>
-                  <form id="recurringForm" class="row g-2 mb-3">
-                    <div class="col-4"><input name="name" class="form-control form-control-sm" placeholder="Tên khoản" maxlength="120" required></div>
-                    <div class="col-4"><select id="recurringCategory" name="category_id" class="form-select form-select-sm"></select></div>
-                    <div class="col-4"><input name="amount" type="number" min="1" class="form-control form-control-sm" placeholder="Số tiền (đ)" required></div>
-                    <div class="col-4"><select name="frequency" class="form-select form-select-sm"><option value="monthly">Hàng tháng</option><option value="weekly">Hàng tuần</option><option value="quarterly">Hàng quý</option><option value="yearly">Hàng năm</option></select></div>
-                    <div class="col-5"><input name="next_run_date" id="recurringDate" type="date" class="form-control form-control-sm" required></div>
-                    <div class="col-3 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm</button></div>
+                  <form id="recurringForm" class="form-panel planning-form planning-form-3 mb-3">
+                    <div class="planning-field">
+                      <label class="form-label" for="recurringName">Tên khoản chi</label>
+                      <input id="recurringName" name="name" class="form-control form-control-sm" placeholder="Ví dụ: Tiền trọ, Internet" maxlength="120" required>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="recurringCategory">Danh mục</label>
+                      <select id="recurringCategory" name="category_id" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="recurringAmount">Số tiền (đ)</label>
+                      <input id="recurringAmount" name="amount" type="number" min="1" class="form-control form-control-sm" placeholder="500000" required>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="recurringFrequency">Chu kỳ</label>
+                      <select id="recurringFrequency" name="frequency" class="form-select form-select-sm"><option value="monthly">Hàng tháng</option><option value="weekly">Hàng tuần</option><option value="quarterly">Hàng quý</option><option value="yearly">Hàng năm</option></select>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="recurringDate">Ngày kỳ tới</label>
+                      <input name="next_run_date" id="recurringDate" type="date" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="planning-action">
+                      <button class="btn btn-primary btn-sm w-100" type="submit">Thêm định kỳ</button>
+                    </div>
                   </form>
                   <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Khoản</th><th>Chu kỳ</th><th>Kỳ tới</th><th class="text-end">Số tiền</th><th></th></tr></thead><tbody id="recurringRows"></tbody></table></div>
                 </div>
@@ -447,11 +475,22 @@
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-2">Mục tiêu tiết kiệm</h2>
-                  <form id="goalForm" class="row g-2 mb-3">
-                    <div class="col-4"><input name="name" class="form-control form-control-sm" placeholder="Tên mục tiêu" maxlength="120" required></div>
-                    <div class="col-3"><input name="target_amount" type="number" min="1" class="form-control form-control-sm" placeholder="Mục tiêu (đ)" required></div>
-                    <div class="col-3"><input name="saved_amount" type="number" min="0" value="0" class="form-control form-control-sm" placeholder="Đã có (đ)" required></div>
-                    <div class="col-2 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm</button></div>
+                  <form id="goalForm" class="form-panel planning-form mb-3">
+                    <div class="planning-field">
+                      <label class="form-label" for="goalName">Tên mục tiêu</label>
+                      <input id="goalName" name="name" class="form-control form-control-sm" placeholder="Ví dụ: Quỹ khẩn cấp" maxlength="120" required>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="goalTargetAmount">Mục tiêu (đ)</label>
+                      <input id="goalTargetAmount" name="target_amount" type="number" min="1" class="form-control form-control-sm" placeholder="10000000" required>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="goalSavedAmount">Đã tích lũy (đ)</label>
+                      <input id="goalSavedAmount" name="saved_amount" type="number" min="0" value="0" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="planning-action">
+                      <button class="btn btn-primary btn-sm w-100" type="submit">Thêm mục tiêu</button>
+                    </div>
                   </form>
                   <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Mục tiêu</th><th>Tiến độ</th><th class="text-end">Đã đạt / Mục tiêu</th><th>Trạng thái</th><th></th></tr></thead><tbody id="goalRows"></tbody></table></div>
                 </div>
@@ -462,18 +501,31 @@
               <article class="card surface-card h-100">
                 <div class="card-body">
                   <h2 class="section-title mb-2">Danh mục thu chi &amp; Thẻ (Tags)</h2>
-                  <form id="userCategoryForm" class="row g-2 mb-3">
-                    <div class="col-6"><input name="name" class="form-control form-control-sm" placeholder="Thêm danh mục cá nhân" maxlength="100" required></div>
-                    <div class="col-3"><select name="category_type" class="form-select form-select-sm"><option value="Chi">Chi</option><option value="Thu">Thu</option><option value="Chung">Chung</option></select></div>
-                    <div class="col-3 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm</button></div>
+                  <form id="userCategoryForm" class="form-panel planning-form planning-form-3 mb-3">
+                    <div class="planning-field">
+                      <label class="form-label" for="userCategoryName">Tên danh mục cá nhân</label>
+                      <input id="userCategoryName" name="name" class="form-control form-control-sm" placeholder="Ví dụ: Cà phê, Thú cưng" maxlength="100" required>
+                    </div>
+                    <div class="planning-field">
+                      <label class="form-label" for="userCategoryType">Loại danh mục</label>
+                      <select id="userCategoryType" name="category_type" class="form-select form-select-sm"><option value="Chi">Chi</option><option value="Thu">Thu</option><option value="Chung">Chung</option></select>
+                    </div>
+                    <div class="planning-action">
+                      <button class="btn btn-primary btn-sm w-100" type="submit">Thêm danh mục</button>
+                    </div>
                   </form>
-                  <div class="table-responsive mb-3" style="max-height:210px;overflow-y:auto;">
+                  <div class="table-responsive table-scroll-compact mb-3">
                     <table class="table table-sm align-middle"><thead><tr><th>Danh mục</th><th>Loại</th><th>Phạm vi</th><th></th></tr></thead><tbody id="userCategoryRows"></tbody></table>
                   </div>
-                  <hr class="my-2">
-                  <form id="tagForm" class="row g-2 mb-2">
-                    <div class="col-8"><input name="name" class="form-control form-control-sm" placeholder="Thêm tag mới (vd: cuối tuần)" maxlength="80" required></div>
-                    <div class="col-4 d-grid"><button class="btn btn-outline-primary btn-sm" type="submit">Thêm tag</button></div>
+                  <hr class="my-3">
+                  <form id="tagForm" class="form-panel planning-form planning-form-tag mb-2">
+                    <div class="planning-field">
+                      <label class="form-label" for="tagNameInput">Thẻ mới (Tag)</label>
+                      <input id="tagNameInput" name="name" class="form-control form-control-sm" placeholder="Ví dụ: cuối tuần, công tác" maxlength="80" required>
+                    </div>
+                    <div class="planning-action">
+                      <button class="btn btn-outline-primary btn-sm w-100" type="submit">Thêm thẻ</button>
+                    </div>
                   </form>
                   <div id="tagList" class="d-flex flex-wrap gap-2"></div>
                 </div>
@@ -512,9 +564,9 @@
                   <h2 class="section-title mb-1">Mô phỏng giảm chi (What-if)</h2>
                   <p class="section-sub mb-3">Thử giảm chi một danh mục để ước tính số tiền tiết kiệm được.</p>
                   <form id="simulationForm" class="row g-2">
-                    <div class="col-12"><label class="form-label">Danh mục</label><select id="simulationCategory" name="category" class="form-select" required></select></div>
-                    <div class="col-6"><label class="form-label">Phạm vi</label><select name="scope" class="form-select"><option value="next_month">Tháng tới</option><option value="this_month">Còn lại tháng này</option></select></div>
-                    <div class="col-6"><label class="form-label">Mức giảm (%)</label><input name="reduce_percent" type="number" min="0" max="100" value="20" class="form-control" required></div>
+                    <div class="col-12"><label class="form-label" for="simulationCategory">Danh mục</label><select id="simulationCategory" name="category" class="form-select" required></select></div>
+                    <div class="col-12 col-sm-6"><label class="form-label" for="simulationScope">Phạm vi</label><select id="simulationScope" name="scope" class="form-select"><option value="next_month">Tháng tới</option><option value="this_month">Còn lại tháng này</option></select></div>
+                    <div class="col-12 col-sm-6"><label class="form-label" for="simulationPercent">Mức giảm (%)</label><input id="simulationPercent" name="reduce_percent" type="number" min="0" max="100" value="20" class="form-control" required></div>
                     <div class="col-12 d-grid mt-2"><button class="btn btn-primary" type="submit"><i class="bi bi-calculator me-1"></i>Chạy mô phỏng</button></div>
                   </form>
                   <div id="simulationResult" class="mt-3 small"></div>
@@ -579,12 +631,12 @@
           <article class="card surface-card mb-3">
             <div class="card-body">
               <h2 class="section-title mb-2">Tạo tài khoản mới</h2>
-              <form id="adminCreateUserForm" class="form-panel row g-2">
-                <div class="col-md-3"><input name="full_name" class="form-control form-control-sm" placeholder="Họ tên" minlength="2" maxlength="120" required></div>
-                <div class="col-md-3"><input name="email" type="email" class="form-control form-control-sm" placeholder="Email" required></div>
-                <div class="col-md-2"><input name="password" type="password" class="form-control form-control-sm" placeholder="Mật khẩu (>=8)" minlength="8" required></div>
-                <div class="col-md-2"><select name="role" class="form-select form-select-sm"><option value="user">user</option><option value="admin">admin</option></select></div>
-                <div class="col-md-2 d-grid"><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-person-plus me-1"></i>Tạo</button></div>
+              <form id="adminCreateUserForm" class="form-panel row g-2 align-items-end">
+                <div class="col-12 col-sm-6 col-xl-3"><label class="form-label" for="adminNewFullName">Họ và tên</label><input id="adminNewFullName" name="full_name" class="form-control form-control-sm" placeholder="Nguyễn Văn A" minlength="2" maxlength="120" required></div>
+                <div class="col-12 col-sm-6 col-xl-3"><label class="form-label" for="adminNewEmail">Email</label><input id="adminNewEmail" name="email" type="email" class="form-control form-control-sm" placeholder="user@example.com" required></div>
+                <div class="col-12 col-sm-6 col-xl-2"><label class="form-label" for="adminNewPassword">Mật khẩu</label><input id="adminNewPassword" name="password" type="password" class="form-control form-control-sm" placeholder="Tối thiểu 8 ký tự" minlength="8" required></div>
+                <div class="col-12 col-sm-6 col-xl-2"><label class="form-label" for="adminNewRole">Vai trò</label><select id="adminNewRole" name="role" class="form-select form-select-sm"><option value="user">user</option><option value="admin">admin</option></select></div>
+                <div class="col-12 col-xl-2 d-grid"><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-person-plus me-1"></i>Tạo tài khoản</button></div>
               </form>
             </div>
           </article>
@@ -601,11 +653,11 @@
           <article class="card surface-card">
             <div class="card-body">
               <h2 class="section-title mb-2">Quản lý danh mục chuẩn toàn hệ thống</h2>
-              <form id="adminCategoryForm" class="form-panel row g-2 mb-3">
+              <form id="adminCategoryForm" class="form-panel row g-2 align-items-end mb-3">
                 <input type="hidden" name="category_id" id="adminCatId">
-                <div class="col-md-5"><input name="name" id="adminCatName" class="form-control form-control-sm" placeholder="Tên danh mục chuẩn" maxlength="100" required></div>
-                <div class="col-md-3"><select name="category_type" id="adminCatType" class="form-select form-select-sm"><option value="Chi">Chi</option><option value="Thu">Thu</option><option value="Chung">Chung</option></select></div>
-                <div class="col-md-4 d-flex gap-2">
+                <div class="col-12 col-md-5"><label class="form-label" for="adminCatName">Tên danh mục chuẩn</label><input name="name" id="adminCatName" class="form-control form-control-sm" placeholder="Ví dụ: Ăn uống, Di chuyển" maxlength="100" required></div>
+                <div class="col-12 col-sm-6 col-md-3"><label class="form-label" for="adminCatType">Loại danh mục</label><select name="category_type" id="adminCatType" class="form-select form-select-sm"><option value="Chi">Chi</option><option value="Thu">Thu</option><option value="Chung">Chung</option></select></div>
+                <div class="col-12 col-sm-6 col-md-4 form-action-group">
                   <button class="btn btn-primary btn-sm" type="submit">Lưu danh mục</button>
                   <button id="adminCatReset" class="btn btn-outline-secondary btn-sm" type="button">Hủy sửa</button>
                 </div>
@@ -633,10 +685,10 @@
           <article class="card surface-card">
             <div class="card-body">
               <h2 class="section-title mb-2">Nhãn huấn luyện chuẩn (không chứa mô tả cá nhân)</h2>
-              <form id="adminLabelForm" class="form-panel row g-2 mb-3">
-                <div class="col-md-6"><input name="description" class="form-control form-control-sm" placeholder="Mô tả mẫu chuẩn (vd: Cước điện nước hàng tháng)" maxlength="255" required></div>
-                <div class="col-md-4"><select id="adminLabelCategory" name="category_id" class="form-select form-select-sm" required></select></div>
-                <div class="col-md-2 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm nhãn</button></div>
+              <form id="adminLabelForm" class="form-panel row g-2 align-items-end mb-3">
+                <div class="col-12 col-md-6"><label class="form-label" for="adminLabelDesc">Mô tả mẫu chuẩn</label><input id="adminLabelDesc" name="description" class="form-control form-control-sm" placeholder="Ví dụ: Cước điện nước hàng tháng" maxlength="255" required></div>
+                <div class="col-12 col-sm-6 col-md-4"><label class="form-label" for="adminLabelCategory">Danh mục chuẩn</label><select id="adminLabelCategory" name="category_id" class="form-select form-select-sm" required></select></div>
+                <div class="col-12 col-sm-6 col-md-2 d-grid"><button class="btn btn-primary btn-sm" type="submit">Thêm nhãn</button></div>
               </form>
               <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>ID</th><th>Mô tả mẫu</th><th>Danh mục chuẩn</th><th>Nguồn</th><th class="text-end">Thao tác</th></tr></thead><tbody id="adminLabelsRows"></tbody></table></div>
             </div>
@@ -647,9 +699,9 @@
         <section id="sec-adminLogs" class="workspace-section" hidden>
           <article class="card surface-card mb-3">
             <div class="card-body">
-              <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <h2 class="section-title mb-0">Nhật ký lỗi hệ thống</h2>
-                <select id="adminLogSeverity" class="form-select form-select-sm" style="width:auto;">
+                <select id="adminLogSeverity" class="form-select form-select-sm filter-select-compact" aria-label="Lọc mức độ lỗi">
                   <option value="">Tất cả mức độ</option>
                   <option value="critical">critical</option>
                   <option value="error">error</option>
@@ -674,37 +726,45 @@
 
 <!-- ==================== MODALS ==================== -->
 <div class="modal fade" id="accountModal" tabindex="-1" aria-labelledby="accountModalTitle" aria-hidden="true">
-  <div class="modal-dialog"><div class="modal-content">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
     <div class="modal-header"><h2 class="modal-title fs-5" id="accountModalTitle">Tài khoản &amp; Bảo mật</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
     <div class="modal-body">
       <form id="profileForm" class="mb-4">
-        <h3 class="h6 fw-bold">Cập nhật họ tên</h3>
-        <div class="input-group">
+        <h3 class="h6 fw-bold mb-2">Cập nhật họ tên</h3>
+        <label class="form-label" for="profileFullName">Họ và tên hiển thị</label>
+        <div class="profile-inline-group">
           <input id="profileFullName" name="full_name" class="form-control" minlength="2" maxlength="120" required>
-          <button class="btn btn-primary" type="submit">Lưu</button>
+          <button class="btn btn-primary" type="submit">Lưu họ tên</button>
         </div>
       </form>
       <form id="changePasswordForm">
-        <h3 class="h6 fw-bold">Đổi mật khẩu</h3>
-        <input name="current_password" type="password" class="form-control mb-2" placeholder="Mật khẩu hiện tại" required>
-        <input name="new_password" type="password" class="form-control mb-2" placeholder="Mật khẩu mới (tối thiểu 8 ký tự)" minlength="8" maxlength="128" required>
+        <h3 class="h6 fw-bold mb-2">Đổi mật khẩu</h3>
+        <div class="mb-2">
+          <label class="form-label" for="currentPasswordInput">Mật khẩu hiện tại</label>
+          <input id="currentPasswordInput" name="current_password" type="password" class="form-control" autocomplete="current-password" placeholder="Nhập mật khẩu hiện tại" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="newPasswordInput">Mật khẩu mới</label>
+          <input id="newPasswordInput" name="new_password" type="password" class="form-control" autocomplete="new-password" placeholder="Tối thiểu 8 ký tự" minlength="8" maxlength="128" required>
+          <div class="form-help">Nên kết hợp chữ hoa, chữ thường và chữ số để tăng bảo mật.</div>
+        </div>
         <button class="btn btn-outline-primary w-100" type="submit">Cập nhật mật khẩu</button>
       </form>
-      <div id="accountResult" class="small mt-3" role="status"></div>
+      <div id="accountResult" class="small mt-3" role="status" aria-live="polite"></div>
     </div>
   </div></div>
 </div>
 
 <div class="modal fade" id="editTransactionModal" tabindex="-1" aria-labelledby="editTxTitle" aria-hidden="true">
-  <div class="modal-dialog"><div class="modal-content">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
     <form id="editTransactionForm">
       <div class="modal-header"><h2 class="modal-title fs-5" id="editTxTitle">Chỉnh sửa giao dịch</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
       <div class="modal-body row g-2">
         <input type="hidden" id="editTxId" name="transaction_id">
-        <div class="col-6"><label class="form-label" for="editTxDate">Ngày</label><input id="editTxDate" name="transaction_date" type="date" class="form-control" required></div>
-        <div class="col-6"><label class="form-label" for="editTxType">Loại</label><select id="editTxType" name="transaction_type" class="form-select"><option value="Chi">Chi</option><option value="Thu">Thu</option></select></div>
-        <div class="col-6"><label class="form-label" for="editTxWallet">Ví</label><select id="editTxWallet" name="wallet_id" class="form-select"></select></div>
-        <div class="col-6"><label class="form-label" for="editTxAmount">Số tiền (đ)</label><input id="editTxAmount" name="amount" type="number" min="1" step="1" class="form-control" required></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="editTxDate">Ngày</label><input id="editTxDate" name="transaction_date" type="date" class="form-control" required></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="editTxType">Loại</label><select id="editTxType" name="transaction_type" class="form-select"><option value="Chi">Chi</option><option value="Thu">Thu</option></select></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="editTxWallet">Ví</label><select id="editTxWallet" name="wallet_id" class="form-select"></select></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="editTxAmount">Số tiền (đ)</label><input id="editTxAmount" name="amount" type="number" min="1" step="1" class="form-control" required></div>
         <div class="col-12"><label class="form-label" for="editTxCategory">Danh mục</label><input id="editTxCategory" name="category" list="categoryDatalist" class="form-control" maxlength="100"></div>
         <div class="col-12"><label class="form-label" for="editTxDesc">Mô tả</label><input id="editTxDesc" name="description" class="form-control" maxlength="255" required></div>
       </div>
@@ -714,14 +774,22 @@
 </div>
 
 <div class="modal fade" id="csvModal" tabindex="-1" aria-labelledby="csvModalTitle" aria-hidden="true">
-  <div class="modal-dialog"><div class="modal-content">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
     <form id="csvForm">
       <div class="modal-header"><h2 class="modal-title fs-5" id="csvModalTitle">Nhập giao dịch từ CSV</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
       <div class="modal-body">
-        <p class="small text-secondary">CSV cần có các cột ngày, loại, số tiền, mô tả; danh mục là tùy chọn. Hệ thống tự phân loại ML và loại bỏ giao dịch trùng.</p>
-        <label for="csvFile" class="form-label">Chọn file CSV (tối đa 10 MB)</label>
-        <input id="csvFile" name="file" class="form-control" type="file" accept=".csv,text/csv" required>
-        <div id="csvResult" class="small mt-3" role="status"></div>
+        <p class="small text-secondary mb-3">CSV cần có các cột ngày, loại, số tiền, mô tả; danh mục là tùy chọn. Hệ thống tự phân loại ML và loại bỏ giao dịch trùng.</p>
+        <label for="csvFile" class="form-label">Chọn hoặc kéo thả file CSV (tối đa 10 MB)</label>
+        <div class="upload-dropzone" data-upload-for="csvFile">
+          <input id="csvFile" name="file" class="upload-native-input" type="file" accept=".csv,text/csv" required>
+          <div class="upload-dropzone-body">
+            <i class="bi bi-filetype-csv upload-dropzone-icon" aria-hidden="true"></i>
+            <div class="upload-dropzone-title">Kéo thả file CSV vào đây hoặc bấm để chọn</div>
+            <div class="upload-dropzone-hint">Hỗ trợ định dạng .csv (UTF-8), tối đa 10 MB</div>
+          </div>
+          <div id="csvFilePreview" class="upload-preview" hidden></div>
+        </div>
+        <div id="csvResult" class="small mt-3" role="status" aria-live="polite"></div>
       </div>
       <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button><button class="btn btn-primary" type="submit">Làm sạch &amp; Nhập</button></div>
     </form>
@@ -729,14 +797,22 @@
 </div>
 
 <div class="modal fade" id="invoiceModal" tabindex="-1" aria-labelledby="invoiceModalTitle" aria-hidden="true">
-  <div class="modal-dialog"><div class="modal-content">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
     <form id="invoiceForm">
       <div class="modal-header"><h2 class="modal-title fs-5" id="invoiceModalTitle">Tải hóa đơn để OCR &amp; Đối soát</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
       <div class="modal-body">
-        <p class="small text-secondary">Hỗ trợ JPG, PNG, WEBP hoặc PDF (tối đa 12 MB). OCR yêu cầu Tesseract + gói tiếng Việt.</p>
-        <label for="invoiceFile" class="form-label">Chọn hóa đơn</label>
-        <input id="invoiceFile" name="file" class="form-control" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required>
-        <div id="invoiceResult" class="small mt-3" role="status"></div>
+        <p class="small text-secondary mb-3">Hỗ trợ JPG, PNG, WEBP hoặc PDF (tối đa 12 MB). OCR yêu cầu Tesseract + gói tiếng Việt.</p>
+        <label for="invoiceFile" class="form-label">Chọn hoặc kéo thả ảnh/PDF hóa đơn</label>
+        <div class="upload-dropzone" data-upload-for="invoiceFile">
+          <input id="invoiceFile" name="file" class="upload-native-input" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required>
+          <div class="upload-dropzone-body">
+            <i class="bi bi-upc-scan upload-dropzone-icon" aria-hidden="true"></i>
+            <div class="upload-dropzone-title">Kéo thả ảnh hoặc PDF hóa đơn vào đây</div>
+            <div class="upload-dropzone-hint">JPG, PNG, WEBP, PDF — tối đa 12 MB</div>
+          </div>
+          <div id="invoiceFilePreview" class="upload-preview" hidden></div>
+        </div>
+        <div id="invoiceResult" class="small mt-3" role="status" aria-live="polite"></div>
       </div>
       <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button><button class="btn btn-primary" type="submit">Tải &amp; Đối soát</button></div>
     </form>
@@ -744,13 +820,22 @@
 </div>
 
 <div class="modal fade" id="jsonModal" tabindex="-1" aria-labelledby="jsonModalTitle" aria-hidden="true">
-  <div class="modal-dialog"><div class="modal-content">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
     <form id="jsonForm">
       <div class="modal-header"><h2 class="modal-title fs-5" id="jsonModalTitle">Nhập giao dịch từ JSON</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
       <div class="modal-body">
-        <p class="small text-secondary">Mảng JSON gồm transaction_date, transaction_type, amount, description và category tùy chọn.</p>
-        <input id="jsonFile" name="file" class="form-control" type="file" accept=".json,application/json" required>
-        <div id="jsonResult" class="small mt-3" role="status"></div>
+        <p class="small text-secondary mb-3">Mảng JSON gồm transaction_date, transaction_type, amount, description và category tùy chọn.</p>
+        <label for="jsonFile" class="form-label">Chọn hoặc kéo thả file JSON</label>
+        <div class="upload-dropzone" data-upload-for="jsonFile">
+          <input id="jsonFile" name="file" class="upload-native-input" type="file" accept=".json,application/json" required>
+          <div class="upload-dropzone-body">
+            <i class="bi bi-filetype-json upload-dropzone-icon" aria-hidden="true"></i>
+            <div class="upload-dropzone-title">Kéo thả file JSON vào đây hoặc bấm để chọn</div>
+            <div class="upload-dropzone-hint">Định dạng .json hợp lệ</div>
+          </div>
+          <div id="jsonFilePreview" class="upload-preview" hidden></div>
+        </div>
+        <div id="jsonResult" class="small mt-3" role="status" aria-live="polite"></div>
       </div>
       <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button><button class="btn btn-primary" type="submit">Nhập JSON</button></div>
     </form>
