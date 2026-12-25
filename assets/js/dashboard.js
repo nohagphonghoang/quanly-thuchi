@@ -48,6 +48,7 @@ const appState = {
   tags: [],
   activeSection: '',
   lastDashboardData: null,
+  chartsDirty: false,
   lastChartCompact: window.innerWidth <= 480,
   editingResource: null,
 };
@@ -217,6 +218,9 @@ function setAuthAlert(message = '', type = 'danger') {
 }
 
 function setError(message = '') {
+  if (message && !appState.user && document.getElementById('appPanel')?.hidden) {
+    return;
+  }
   const box = document.getElementById('errorBox');
   renderStructuredAlert(box, message, 'danger', true);
   if (message) {
@@ -346,6 +350,9 @@ async function requestJson(url, options = {}) {
   if (!response.ok) {
     if (response.status === 401 && appState.user) {
       resetUiToLogin('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 'warning');
+      const authError = new Error(payload.error || 'Phiên đăng nhập đã hết hạn.');
+      authError.isAuthExpired = true;
+      throw authError;
     }
     throw new Error(payload.error || `Yêu cầu thất bại (${response.status}).`);
   }
@@ -507,10 +514,42 @@ function switchSection(sectionKey) {
     document.getElementById('topbarSubtitle').textContent = meta.subtitle;
   }
   closeMobileSidebar({ restoreFocus: false });
+
+  if (sectionKey === 'userOverview' && appState.lastDashboardData) {
+    requestAnimationFrame(() => {
+      if (appState.activeSection !== 'userOverview' || !appState.lastDashboardData) return;
+      if (appState.chartsDirty || Object.keys(chartInstances).length === 0) {
+        appState.chartsDirty = false;
+        try {
+          renderCharts(appState.lastDashboardData);
+        } catch (error) {
+          setError(error.message);
+        }
+      } else {
+        Object.values(chartInstances).forEach((chart) => {
+          if (chart && typeof chart.resize === 'function') chart.resize();
+        });
+      }
+    });
+  }
+}
+
+function closeAllOpenModals() {
+  if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+    document.querySelectorAll('.modal.show').forEach((modalEl) => {
+      const instance = bootstrap.Modal.getInstance(modalEl);
+      if (instance) instance.hide();
+    });
+  }
+  document.querySelectorAll('.modal-backdrop').forEach((backdrop) => backdrop.remove());
+  document.body.classList.remove('modal-open');
+  document.body.style.removeProperty('overflow');
+  document.body.style.removeProperty('padding-right');
 }
 
 function resetUiToLogin(message = '', type = 'info') {
   closeMobileSidebar({ restoreFocus: false });
+  closeAllOpenModals();
   appState.user = null;
   appState.permissions = [];
   appState.csrfToken = '';
@@ -518,13 +557,51 @@ function resetUiToLogin(message = '', type = 'info') {
   appState.categories = [];
   appState.tags = [];
   appState.lastDashboardData = null;
+  appState.chartsDirty = false;
+  appState.editingResource = null;
   destroyCharts();
   [
     'transactionRows', 'invoiceRows', 'forecastRows', 'anomalyRows',
     'walletCardsGrid', 'userCategoryRows', 'budgetRows', 'recurringRows', 'goalRows', 'tagList',
     'adminCategoryTotalsRows', 'adminModelRows', 'adminUsersRows', 'adminCategoriesRows',
     'adminLabelsRows', 'adminErrorLogsRows', 'adminAuditLogsRows',
+    'simulationResult', 'olsComparison', 'adminRetrainCard',
+    'accountResult', 'csvResult', 'jsonResult', 'invoiceResult',
+    'insightBox', 'forecastLimitations',
   ].forEach(clearElement);
+
+  const simBox = document.getElementById('simulationResult');
+  if (simBox) simBox.className = 'mt-3 small';
+  const retrainCard = document.getElementById('adminRetrainCard');
+  if (retrainCard) retrainCard.classList.add('d-none');
+  const fcLim = document.getElementById('forecastLimitations');
+  if (fcLim) fcLim.classList.add('d-none');
+
+  const kpiDefaults = {
+    kpiThu: '0 đ',
+    kpiChi: '0 đ',
+    kpiDu: '0 đ',
+    kpiWalletBalance: 'Tổng số dư ví: 0 đ',
+    kpiSave: '0%',
+    kpiForecast: '0 đ',
+    kpiForecastConfidence: 'Ước tính theo thói quen chi',
+    fcAlreadySpent: '0 đ',
+    fcRemaining: '0 đ',
+    fcEstimated: '0 đ',
+    fcStatusBadge: '—',
+    fcNextTotal: '0 đ',
+    fcNextRange: '—',
+  };
+  Object.entries(kpiDefaults).forEach(([id, text]) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  });
+
+  ['typeFilter', 'tagFilter', 'searchFilter', 'adminLogSeverity'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+
   document.getElementById('appPanel').hidden = true;
   document.getElementById('userWorkspace').hidden = true;
   document.getElementById('adminWorkspace').hidden = true;
@@ -534,8 +611,8 @@ function resetUiToLogin(message = '', type = 'info') {
   document.getElementById('adminTopbarTools').hidden = true;
   document.getElementById('authPanel').hidden = false;
   setAuthAlert(message, type);
-  setError('');
-  setSuccess('');
+  renderStructuredAlert(document.getElementById('errorBox'), '', 'danger', false);
+  renderStructuredAlert(document.getElementById('successBox'), '', 'success', false);
 }
 
 function statusBadge(status) {
@@ -745,7 +822,13 @@ async function loadDashboard() {
       `(độ tin cậy ${(Number(data.ml.forecast.confidence) * 100).toFixed(1)}% — ${data.ml.forecast.explanation})`;
   }
   renderInsights(data.insights);
-  renderCharts(data);
+  const overviewSection = document.getElementById('sec-userOverview');
+  if (overviewSection && overviewSection.hidden) {
+    appState.chartsDirty = true;
+  } else {
+    appState.chartsDirty = false;
+    renderCharts(data);
+  }
 }
 
 async function loadForecast() {
@@ -952,7 +1035,18 @@ function openEditTransactionModal(tx) {
   document.getElementById('editTxId').value = tx.transaction_id;
   document.getElementById('editTxDate').value = tx.transaction_date;
   document.getElementById('editTxType').value = tx.transaction_type;
-  document.getElementById('editTxWallet').value = tx.wallet_id || '';
+  const walletSel = document.getElementById('editTxWallet');
+  walletSel.querySelectorAll('option[data-archived-temp="true"]').forEach((opt) => opt.remove());
+  const txWalletId = tx.wallet_id !== null && tx.wallet_id !== undefined ? String(tx.wallet_id) : '';
+  if (txWalletId && ![...walletSel.options].some((o) => o.value === txWalletId)) {
+    const archivedWallet = appState.wallets.find((w) => String(w.wallet_id) === txWalletId);
+    const opt = document.createElement('option');
+    opt.value = txWalletId;
+    opt.dataset.archivedTemp = 'true';
+    opt.textContent = `${archivedWallet ? archivedWallet.name : (tx.wallet_name || `Ví #${txWalletId}`)} (Đã lưu trữ)`;
+    walletSel.append(opt);
+  }
+  walletSel.value = txWalletId;
   document.getElementById('editTxAmount').value = tx.amount;
   document.getElementById('editTxCategory').value = tx.category_name || '';
   document.getElementById('editTxDesc').value = tx.description;
@@ -1044,13 +1138,23 @@ function renderReconciliation(invoices, candidates) {
 
     const actCell = row.insertCell();
     actCell.className = 'text-end text-nowrap';
-    const viewLink = document.createElement('a');
-    viewLink.className = 'btn btn-sm btn-outline-secondary me-1';
-    viewLink.href = `api/invoice_file.php?id=${encodeURIComponent(invoice.invoice_id)}`;
-    viewLink.target = '_blank';
-    viewLink.rel = 'noopener noreferrer';
-    viewLink.textContent = 'Xem';
-    actCell.append(viewLink);
+    if (invoice.has_file === false) {
+      const noFileBtn = document.createElement('button');
+      noFileBtn.type = 'button';
+      noFileBtn.className = 'btn btn-sm btn-outline-secondary me-1';
+      noFileBtn.disabled = true;
+      noFileBtn.title = 'Tệp hóa đơn gốc không tồn tại trên máy chủ (dữ liệu mẫu)';
+      noFileBtn.textContent = 'Không có tệp';
+      actCell.append(noFileBtn);
+    } else {
+      const viewLink = document.createElement('a');
+      viewLink.className = 'btn btn-sm btn-outline-secondary me-1';
+      viewLink.href = `api/invoice_file.php?id=${encodeURIComponent(invoice.invoice_id)}`;
+      viewLink.target = '_blank';
+      viewLink.rel = 'noopener noreferrer';
+      viewLink.textContent = 'Xem';
+      actCell.append(viewLink);
+    }
 
     if (invoice.status !== 'Matched' && select) {
       const saveBtn = document.createElement('button');
@@ -2839,6 +2943,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('resize', () => {
     clearTimeout(chartResizeTimer);
     chartResizeTimer = setTimeout(() => {
+      const overviewSection = document.getElementById('sec-userOverview');
+      if (overviewSection && overviewSection.hidden) {
+        if (appState.lastDashboardData) appState.chartsDirty = true;
+        return;
+      }
       const nowCompact = window.innerWidth <= 480;
       if (nowCompact !== appState.lastChartCompact && appState.lastDashboardData) {
         renderCharts(appState.lastDashboardData);

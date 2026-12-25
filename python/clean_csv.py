@@ -19,9 +19,10 @@ ALIASES = {
 
 
 def normalize_text(value: str) -> str:
-    value = unicodedata.normalize("NFKD", value.strip().lstrip("\ufeff"))
-    value = "".join(char for char in value if not unicodedata.combining(char))
-    return re.sub(r"[^a-zA-Z0-9]+", "_", value).strip("_").lower()
+    replaced = value.strip().lstrip("\ufeff").replace("đ", "d").replace("Đ", "D")
+    normalized = unicodedata.normalize("NFKD", replaced)
+    ascii_only = "".join(char for char in normalized if not unicodedata.combining(char))
+    return re.sub(r"[^a-zA-Z0-9]+", "_", ascii_only).strip("_").lower()
 
 
 def parse_date(value: str) -> str:
@@ -34,6 +35,42 @@ def parse_date(value: str) -> str:
     raise ValueError("ngày không đúng định dạng")
 
 
+def _normalize_numeric_string(raw: str) -> str:
+    if not raw or raw[0] in ".," or raw[-1] in ".,":
+        raise ValueError("số tiền không hợp lệ")
+    if re.search(r"[.,]{2,}", raw):
+        raise ValueError("số tiền không hợp lệ")
+
+    has_dot = "." in raw
+    has_comma = "," in raw
+    if not has_dot and not has_comma:
+        return raw
+
+    if has_dot and has_comma:
+        last_sep_idx = max(raw.rfind("."), raw.rfind(","))
+        int_part = raw[:last_sep_idx]
+        frac_part = raw[last_sep_idx + 1:]
+        other_sep = "," if raw[last_sep_idx] == "." else "."
+        if raw[last_sep_idx] in int_part:
+            raise ValueError("số tiền không hợp lệ")
+        groups = int_part.split(other_sep)
+        if not (1 <= len(groups[0]) <= 3 and all(len(group) == 3 for group in groups[1:])):
+            raise ValueError("số tiền không hợp lệ")
+        return "".join(groups) + "." + frac_part
+
+    sep = "." if has_dot else ","
+    parts = raw.split(sep)
+    if len(parts) > 2:
+        if 1 <= len(parts[0]) <= 3 and all(len(group) == 3 for group in parts[1:]):
+            return "".join(parts)
+        raise ValueError("số tiền không hợp lệ")
+
+    left, right = parts
+    if len(right) == 3 and 1 <= len(left) <= 3:
+        return left + right
+    return left + "." + right
+
+
 def parse_amount(value: str) -> int:
     value = re.sub(r"(?i)vnd", "", value.strip())
     value = value.replace("₫", "").replace("đ", "").replace("Đ", "")
@@ -42,17 +79,7 @@ def parse_amount(value: str) -> int:
         raise ValueError("số tiền không hợp lệ")
 
     sign = -1 if value.startswith("-") else 1
-    value = value.lstrip("+-")
-    separators = [
-        index for index, char in enumerate(value) if char in ".,"
-    ]
-    if separators:
-        last_separator = separators[-1]
-        decimal_digits = len(value) - last_separator - 1
-        if decimal_digits in (1, 2):
-            value = re.sub(r"[.,]", "", value[:last_separator]) + "." + value[last_separator + 1:]
-        else:
-            value = re.sub(r"[.,]", "", value)
+    value = _normalize_numeric_string(value.lstrip("+-"))
 
     try:
         amount = Decimal(value).quantize(Decimal("1"), rounding=ROUND_HALF_UP)

@@ -9,7 +9,6 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
-import fitz
 import pytesseract
 from PIL import Image, ImageOps
 
@@ -17,6 +16,10 @@ from PIL import Image, ImageOps
 def read_pages(file_path: str) -> list[Image.Image]:
     path = Path(file_path)
     if path.suffix.lower() == ".pdf":
+        try:
+            import fitz
+        except ImportError as error:
+            raise RuntimeError("Thiếu thư viện PyMuPDF (fitz) để đọc hóa đơn PDF.") from error
         pages: list[Image.Image] = []
         with fitz.open(path) as document:
             if document.is_encrypted:
@@ -36,18 +39,37 @@ def parse_amount(value: str) -> int:
     cleaned = re.sub(r"(?i)vnd", "", str(value).strip())
     cleaned = cleaned.replace("₫", "").replace("đ", "").replace("Đ", "")
     cleaned = re.sub(r"\s+", "", cleaned)
-    cleaned = re.sub(r"[^0-9.,]", "", cleaned)
-    if not cleaned:
+    cleaned = re.sub(r"[^0-9.,]", "", cleaned).strip(".,")
+    if not cleaned or re.search(r"[.,]{2,}", cleaned):
         return 0
 
-    separators = [idx for idx, char in enumerate(cleaned) if char in ".,"]
-    if separators:
-        last_sep = separators[-1]
-        decimal_digits = len(cleaned) - last_sep - 1
-        if decimal_digits in (1, 2):
-            cleaned = re.sub(r"[.,]", "", cleaned[:last_sep]) + "." + cleaned[last_sep + 1:]
+    has_dot = "." in cleaned
+    has_comma = "," in cleaned
+    if has_dot and has_comma:
+        last_sep = max(cleaned.rfind("."), cleaned.rfind(","))
+        int_part = cleaned[:last_sep]
+        frac_part = cleaned[last_sep + 1:]
+        other_sep = "," if cleaned[last_sep] == "." else "."
+        if cleaned[last_sep] in int_part:
+            return 0
+        groups = int_part.split(other_sep)
+        if not (1 <= len(groups[0]) <= 3 and all(len(g) == 3 for g in groups[1:])):
+            return 0
+        cleaned = "".join(groups) + "." + frac_part
+    elif has_dot or has_comma:
+        sep = "." if has_dot else ","
+        parts = cleaned.split(sep)
+        if len(parts) > 2:
+            if 1 <= len(parts[0]) <= 3 and all(len(g) == 3 for g in parts[1:]):
+                cleaned = "".join(parts)
+            else:
+                return 0
         else:
-            cleaned = re.sub(r"[.,]", "", cleaned)
+            left, right = parts
+            if len(right) == 3 and 1 <= len(left) <= 3:
+                cleaned = left + right
+            else:
+                cleaned = left + "." + right
 
     try:
         amount = Decimal(cleaned).quantize(Decimal("1"), rounding=ROUND_HALF_UP)

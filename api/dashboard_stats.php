@@ -174,22 +174,49 @@ $alertStmt = $pdo->prepare(
      VALUES(?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE score = VALUES(score), confidence = VALUES(confidence), reason = VALUES(reason)'
 );
+$detectedTxIds = [];
 foreach ($ml['anomalies'] as $anomaly) {
     if (!is_array($anomaly) || !isset($anomaly['transaction_id'])) {
         continue;
     }
+    $txId = (int)$anomaly['transaction_id'];
+    if ($txId <= 0) {
+        continue;
+    }
+    $detectedTxIds[] = $txId;
     $score = isset($anomaly['score']) && is_numeric($anomaly['score'])
         ? min(999.9999, max(0.0, (float)$anomaly['score']))
         : min(999.9999, max(0.0, (float)($anomaly['confidence'] ?? 0) * 5));
     $alertStmt->execute([
         $userId,
-        (int)$anomaly['transaction_id'],
+        $txId,
         $anomalyModelId ?: null,
         $score,
         min(1.0, max(0.0, (float)($anomaly['confidence'] ?? 0))),
         mb_substr((string)($anomaly['reason'] ?? 'Giao dịch bất thường'), 0, 255),
         'pending',
     ]);
+}
+
+// Dọn các cảnh báo 'pending' trong kỳ đang xem nếu giao dịch đã được sửa và không còn bất thường
+if ($detectedTxIds) {
+    $placeholders = implode(',', array_fill(0, count($detectedTxIds), '?'));
+    $cleanupStmt = $pdo->prepare(
+        "DELETE a FROM anomaly_alerts a
+         JOIN transactions t ON t.transaction_id = a.transaction_id
+         WHERE a.user_id = ? AND a.feedback = 'pending'
+           AND t.transaction_date >= ? AND t.transaction_date < ?
+           AND a.transaction_id NOT IN ({$placeholders})"
+    );
+    $cleanupStmt->execute(array_merge([$userId, $monthStart, $nextMonth], $detectedTxIds));
+} else {
+    $cleanupStmt = $pdo->prepare(
+        "DELETE a FROM anomaly_alerts a
+         JOIN transactions t ON t.transaction_id = a.transaction_id
+         WHERE a.user_id = ? AND a.feedback = 'pending'
+           AND t.transaction_date >= ? AND t.transaction_date < ?"
+    );
+    $cleanupStmt->execute([$userId, $monthStart, $nextMonth]);
 }
 
 // Không hiển thị lại trên banner các cảnh báo người dùng đã đánh dấu 'false_positive'

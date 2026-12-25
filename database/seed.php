@@ -215,6 +215,23 @@ try {
          VALUES(?,?,?,?,?,?,?)
          ON DUPLICATE KEY UPDATE score=VALUES(score), confidence=VALUES(confidence)'
     );
+    $invoiceUploadDir = __DIR__ . '/../uploads/invoices';
+    if (!is_dir($invoiceUploadDir)) {
+        mkdir($invoiceUploadDir, 0750, true);
+    }
+    // 1x1 JPEG tối giản hợp lệ để tài khoản demo bấm "Xem" hóa đơn mẫu không bị lỗi 404
+    $sampleJpeg = base64_decode(
+        '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////'
+        . 'wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='
+    );
+    foreach (['demo.jpg', 'duplicate.jpg', 'error.jpg'] as $sampleFile) {
+        $samplePath = $invoiceUploadDir . '/' . $sampleFile;
+        if (!is_file($samplePath) && $sampleJpeg !== false) {
+            file_put_contents($samplePath, $sampleJpeg);
+        }
+    }
+
+    $markTxMatched = $pdo->prepare("UPDATE transactions SET reconcile_status='Matched' WHERE transaction_id=? AND user_id=?");
     foreach ($profiles as $email => $profile) {
         $uid = $userIds[$email];
         $monthText = $now->format('Y-m');
@@ -223,7 +240,10 @@ try {
         $insertForecast->execute([$uid,$forecastModel,$monthText,'next_month','seasonal',$categoryIds['Mua sắm'],'Mua sắm mùa vụ', 1500000,1200000,1800000,0.45,'So sánh cùng kỳ năm trước',null]);
 
         $matchedTx = (int)$pdo->query("SELECT transaction_id FROM transactions WHERE user_id={$uid} AND description='Chi mua sắm bất thường' LIMIT 1")->fetchColumn();
-        $insertInvoice->execute([$uid,$matchedTx ?: null,'Siêu thị VN',$now->modify('-2 days')->format('Y-m-d'),9000000,0.92,0.88,'Matched','uploads/invoices/demo.jpg']);
+        $insertInvoice->execute([$uid,$matchedTx ?: null,'Siêu thị VN',$now->modify('-2 days')->format('Y-m-d'),9000000,0.92,0.88,$matchedTx ? 'Matched' : 'Unmatched','uploads/invoices/demo.jpg']);
+        if ($matchedTx) {
+            $markTxMatched->execute([$matchedTx, $uid]);
+        }
         $insertInvoice->execute([$uid,null,'Siêu thị VN',$now->modify('-2 days')->format('Y-m-d'),9000000,0.70,0.50,'Unmatched','uploads/invoices/duplicate.jpg']);
         $insertInvoice->execute([$uid,null,'Hóa đơn lỗi thử nghiệm',$now->modify('-1 day')->format('Y-m-d'),0,0.21,0.10,'Unmatched','uploads/invoices/error.jpg']);
 
