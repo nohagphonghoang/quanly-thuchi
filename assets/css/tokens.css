@@ -63,23 +63,26 @@
   --wallet-ewallet: #6d28d9;
   --wallet-other: #475569;
 
-  /* ---- Chart Palette Tokens (consumed dynamically by dashboard.js) ---- */
-  --chart-income: #047857;
-  --chart-income-fill: rgba(4, 120, 87, 0.1);
-  --chart-expense: #b91c1c;
-  --chart-expense-fill: rgba(185, 28, 28, 0.1);
-  --chart-balance: #1d4ed8;
-  --chart-warning: #b45309;
-  --chart-grid: #e2e8f0;
-  --chart-axis: #4b5563;
+  /* ---- Chart Palette Tokens (10 distinct colors, readable on light & dark surfaces) ---- */
+  --chart-income: #10b981;
+  --chart-income-fill: rgba(16, 185, 129, 0.22);
+  --chart-expense: #ef4444;
+  --chart-expense-fill: rgba(239, 68, 68, 0.22);
+  --chart-balance: #3b82f6;
+  --chart-warning: #f59e0b;
+  --chart-grid: rgba(100, 116, 139, 0.2);
+  --chart-axis: #64748b;
   --chart-surface: #ffffff;
-  --chart-cat-1: #1d4ed8;
-  --chart-cat-2: #047857;
-  --chart-cat-3: #b45309;
-  --chart-cat-4: #b91c1c;
-  --chart-cat-5: #6d28d9;
-  --chart-cat-6: #0f766e;
-  --chart-cat-7: #475569;
+  --chart-cat-1: #3b82f6;
+  --chart-cat-2: #f59e0b;
+  --chart-cat-3: #10b981;
+  --chart-cat-4: #ef4444;
+  --chart-cat-5: #8b5cf6;
+  --chart-cat-6: #06b6d4;
+  --chart-cat-7: #ec4899;
+  --chart-cat-8: #84cc16;
+  --chart-cat-9: #6366f1;
+  --chart-cat-10: #94a3b8;
 
   /* ---- Typography Families ---- */
   --font-ui: "Inter", "Be Vietnam Pro", Arial, sans-serif;

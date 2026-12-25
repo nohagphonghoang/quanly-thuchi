@@ -15,26 +15,59 @@ function readCssToken(name, fallback = '') {
   return value || fallback;
 }
 
-function getChartTheme() {
+function parseRgbChannels(colorStr) {
+  const match = String(colorStr || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function hexToRgba(hex, alpha = 1) {
+  const clean = String(hex || '').replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return hex;
+}
+
+function getChartTheme(referenceEl = null) {
+  const card = referenceEl ? referenceEl.closest('.surface-card') : document.querySelector('#sec-userOverview .surface-card');
+  const computedBg = card ? getComputedStyle(card).backgroundColor : readCssToken('--chart-surface', '#ffffff');
+  const rgb = parseRgbChannels(computedBg);
+  const isDarkSurface = rgb ? ((0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) < 128) : false;
+
   return {
-    income: readCssToken('--chart-income', '#047857'),
-    incomeFill: readCssToken('--chart-income-fill', 'rgba(4, 120, 87, 0.1)'),
-    expense: readCssToken('--chart-expense', '#b91c1c'),
-    expenseFill: readCssToken('--chart-expense-fill', 'rgba(185, 28, 28, 0.1)'),
-    balance: readCssToken('--chart-balance', '#1d4ed8'),
-    warning: readCssToken('--chart-warning', '#b45309'),
-    grid: readCssToken('--chart-grid', '#e2e8f0'),
-    axis: readCssToken('--chart-axis', '#4b5563'),
-    surface: readCssToken('--chart-surface', '#ffffff'),
+    isDarkSurface,
+    income: readCssToken('--chart-income', '#10b981'),
+    incomeFill: readCssToken('--chart-income-fill', 'rgba(16, 185, 129, 0.22)'),
+    expense: readCssToken('--chart-expense', '#ef4444'),
+    expenseFill: readCssToken('--chart-expense-fill', 'rgba(239, 68, 68, 0.22)'),
+    balance: readCssToken('--chart-balance', '#3b82f6'),
+    warning: readCssToken('--chart-warning', '#f59e0b'),
+    grid: isDarkSurface ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.08)',
+    axis: isDarkSurface ? '#cbd5e1' : readCssToken('--chart-axis', '#64748b'),
+    surface: rgb ? `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})` : readCssToken('--chart-surface', '#ffffff'),
+    tooltipBg: isDarkSurface ? 'rgba(15, 23, 42, 0.94)' : 'rgba(15, 23, 42, 0.92)',
     font: readCssToken('--font-ui', 'Inter, Arial, sans-serif'),
     palette: [
-      readCssToken('--chart-cat-1', '#1d4ed8'),
-      readCssToken('--chart-cat-2', '#047857'),
-      readCssToken('--chart-cat-3', '#b45309'),
-      readCssToken('--chart-cat-4', '#b91c1c'),
-      readCssToken('--chart-cat-5', '#6d28d9'),
-      readCssToken('--chart-cat-6', '#0f766e'),
-      readCssToken('--chart-cat-7', '#475569'),
+      readCssToken('--chart-cat-1', '#3b82f6'),
+      readCssToken('--chart-cat-2', '#f59e0b'),
+      readCssToken('--chart-cat-3', '#10b981'),
+      readCssToken('--chart-cat-4', '#ef4444'),
+      readCssToken('--chart-cat-5', '#8b5cf6'),
+      readCssToken('--chart-cat-6', '#06b6d4'),
+      readCssToken('--chart-cat-7', '#ec4899'),
+      readCssToken('--chart-cat-8', '#84cc16'),
+      readCssToken('--chart-cat-9', '#6366f1'),
+      readCssToken('--chart-cat-10', '#94a3b8'),
     ],
   };
 }
@@ -51,6 +84,13 @@ const appState = {
   chartsDirty: false,
   lastChartCompact: window.innerWidth <= 480,
   editingResource: null,
+  notifications: {
+    alerts: [],
+    limitations: [],
+    history: [],
+    lastInsightSig: '',
+    lastLimitationSig: '',
+  },
 };
 
 const SECTION_META = {
@@ -125,24 +165,188 @@ function renderStructuredAlert(box, message = '', type = 'info', dismissible = f
   }
 }
 
-function showToast(message, type = 'info') {
+const TOAST_DEFAULT_DURATION_MS = 5500;
+
+function syncTopbarHeightVar() {
+  const topbar = document.querySelector('.app-topbar');
+  if (!topbar) return;
+  const h = Math.round(topbar.getBoundingClientRect().height);
+  if (h > 0) {
+    document.documentElement.style.setProperty('--topbar-h', `${h}px`);
+  }
+}
+
+function currentTimeLabel() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+}
+
+function classifyInsightSeverity(text) {
+  const s = String(text || '');
+  if (s.includes('Cảnh báo đỏ') || s.includes('vượt ngân sách')) return 'danger';
+  if (s.includes('Cảnh báo') || s.includes('Lưu ý')) return 'warning';
+  return 'info';
+}
+
+function renderAlertsCenter() {
+  const badge = document.getElementById('alertsBellBadge');
+  const body = document.getElementById('alertsPanelBody');
+  const clearBtn = document.getElementById('clearAlertHistoryBtn');
+  if (!body || !badge) return;
+
+  const { alerts, limitations, history } = appState.notifications;
+  const activeItems = [
+    ...alerts.map((text) => ({ text, variant: classifyInsightSeverity(text) })),
+    ...limitations.map((text) => ({ text: `Lưu ý dự báo: ${text}`, variant: 'warning' })),
+  ];
+
+  const badgeCount = activeItems.length;
+  badge.classList.remove('has-info-only', 'has-warning');
+  if (badgeCount > 0) {
+    badge.textContent = badgeCount > 9 ? '9+' : String(badgeCount);
+    badge.hidden = false;
+    const hasDanger = activeItems.some((item) => item.variant === 'danger');
+    const hasWarning = activeItems.some((item) => item.variant === 'warning');
+    if (!hasDanger && hasWarning) badge.classList.add('has-warning');
+    else if (!hasDanger && !hasWarning) badge.classList.add('has-info-only');
+  } else {
+    badge.hidden = true;
+  }
+
+  if (clearBtn) {
+    clearBtn.hidden = history.length === 0;
+  }
+
+  body.replaceChildren();
+  if (!activeItems.length && !history.length) {
+    body.append(createEmptyStateNode('bi-bell-slash', 'Chưa có cảnh báo hay thông báo', 'Cảnh báo ngân sách, bất thường và lịch sử thao tác sẽ hiện ở đây.', true));
+    return;
+  }
+
+  if (activeItems.length) {
+    const group = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'alerts-group-title';
+    title.textContent = `Cảnh báo & lưu ý kỳ hiện tại (${activeItems.length})`;
+    group.append(title);
+
+    const list = document.createElement('div');
+    list.className = 'd-flex flex-column gap-2';
+    activeItems.forEach(({ text, variant }) => {
+      const row = document.createElement('div');
+      row.className = `alerts-item alerts-item-${variant}`;
+      const icon = document.createElement('i');
+      icon.className = `bi ${ALERT_META[variant].icon} app-toast-icon`;
+      icon.setAttribute('aria-hidden', 'true');
+      const txt = document.createElement('div');
+      txt.textContent = text;
+      row.append(icon, txt);
+      list.append(row);
+    });
+    group.append(list);
+    body.append(group);
+  }
+
+  if (history.length) {
+    const group = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'alerts-group-title';
+    title.textContent = `Thông báo gần đây (${history.length})`;
+    group.append(title);
+
+    const list = document.createElement('div');
+    list.className = 'd-flex flex-column gap-2';
+    history.forEach((entry) => {
+      const row = document.createElement('div');
+      row.className = `alerts-item alerts-item-${entry.variant}`;
+      const icon = document.createElement('i');
+      icon.className = `bi ${ALERT_META[entry.variant].icon} app-toast-icon`;
+      icon.setAttribute('aria-hidden', 'true');
+      const txtWrap = document.createElement('div');
+      txtWrap.textContent = entry.message;
+      const timeEl = document.createElement('span');
+      timeEl.className = 'alerts-item-time';
+      timeEl.textContent = entry.time;
+      txtWrap.append(timeEl);
+      row.append(icon, txtWrap);
+      list.append(row);
+    });
+    group.append(list);
+    body.append(group);
+  }
+}
+
+function recordNotificationHistory(message, variant) {
+  if (!message) return;
+  appState.notifications.history.unshift({
+    message,
+    variant,
+    time: currentTimeLabel(),
+  });
+  if (appState.notifications.history.length > 15) {
+    appState.notifications.history.length = 15;
+  }
+  renderAlertsCenter();
+}
+
+function showToast(message, type = 'info', options = {}) {
   const stack = document.getElementById('appToastStack');
-  if (!stack || !message) return;
+  const {
+    title = '',
+    lines = null,
+    hint = '',
+    duration = TOAST_DEFAULT_DURATION_MS,
+    recordHistory = true,
+  } = options;
+  if (!stack || (!message && (!Array.isArray(lines) || !lines.length))) return;
+  syncTopbarHeightVar();
+
   const variant = ALERT_META[type] ? type : 'info';
+  if (recordHistory) {
+    const historyText = message || (Array.isArray(lines) ? lines.join(' • ') : '');
+    recordNotificationHistory(historyText, variant);
+  }
+
   while (stack.children.length >= 3) {
     stack.firstElementChild.remove();
   }
   const toast = document.createElement('div');
   toast.className = `app-toast app-toast-${variant}`;
+  toast.style.setProperty('--toast-duration', `${duration}ms`);
   toast.setAttribute('role', variant === 'danger' ? 'alert' : 'status');
 
   const icon = document.createElement('i');
-  icon.className = `bi ${ALERT_META[variant].icon} mt-1 flex-shrink-0`;
+  icon.className = `bi ${ALERT_META[variant].icon} app-toast-icon`;
   icon.setAttribute('aria-hidden', 'true');
 
   const body = document.createElement('div');
   body.className = 'app-toast-body';
-  body.textContent = message;
+  if (title) {
+    const titleEl = document.createElement('div');
+    titleEl.className = 'app-toast-title';
+    titleEl.textContent = title;
+    body.append(titleEl);
+  }
+  if (Array.isArray(lines) && lines.length) {
+    const ul = document.createElement('ul');
+    ul.className = 'app-toast-lines';
+    lines.forEach((lineText) => {
+      const li = document.createElement('li');
+      li.textContent = lineText;
+      ul.append(li);
+    });
+    body.append(ul);
+  } else if (message) {
+    const msgEl = document.createElement('div');
+    msgEl.textContent = message;
+    body.append(msgEl);
+  }
+  if (hint) {
+    const hintEl = document.createElement('div');
+    hintEl.className = 'app-toast-hint';
+    hintEl.textContent = hint;
+    body.append(hintEl);
+  }
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -150,16 +354,45 @@ function showToast(message, type = 'info') {
   closeBtn.setAttribute('aria-label', 'Đóng thông báo');
   closeBtn.innerHTML = '<i class="bi bi-x-lg" aria-hidden="true"></i>';
 
-  let timer = null;
-  const removeToast = () => {
-    if (timer) clearTimeout(timer);
-    toast.remove();
-  };
-  closeBtn.addEventListener('click', removeToast);
+  const progress = document.createElement('div');
+  progress.className = 'app-toast-progress';
+  progress.setAttribute('aria-hidden', 'true');
 
-  toast.append(icon, body, closeBtn);
+  let remaining = duration;
+  let startedAt = Date.now();
+  let timer = null;
+  let removed = false;
+
+  const dismissToast = () => {
+    if (removed) return;
+    removed = true;
+    if (timer) clearTimeout(timer);
+    toast.classList.add('is-leaving');
+    setTimeout(() => toast.remove(), 220);
+  };
+
+  const startTimer = () => {
+    if (removed) return;
+    startedAt = Date.now();
+    timer = setTimeout(dismissToast, Math.max(400, remaining));
+  };
+
+  const pauseTimer = () => {
+    if (removed || !timer) return;
+    clearTimeout(timer);
+    timer = null;
+    remaining = Math.max(400, remaining - (Date.now() - startedAt));
+  };
+
+  toast.addEventListener('mouseenter', pauseTimer);
+  toast.addEventListener('focusin', pauseTimer);
+  toast.addEventListener('mouseleave', startTimer);
+  toast.addEventListener('focusout', startTimer);
+  closeBtn.addEventListener('click', dismissToast);
+
+  toast.append(icon, body, closeBtn, progress);
   stack.append(toast);
-  timer = setTimeout(removeToast, variant === 'danger' || variant === 'warning' ? 7000 : 4500);
+  startTimer();
 }
 
 function getModalInstance(modalId) {
@@ -232,20 +465,13 @@ function setAuthAlert(message = '', type = 'danger') {
   renderStructuredAlert(document.getElementById('authAlert'), message, type, false);
 }
 
-function setError(message = '', showBanner = false) {
+function setError(message = '') {
   if (message && !appState.user && document.getElementById('appPanel')?.hidden) {
     return;
   }
-  const box = document.getElementById('errorBox');
-  if (!message) {
-    renderStructuredAlert(box, '', 'danger', false);
-    return;
-  }
+  renderStructuredAlert(document.getElementById('errorBox'), '', 'danger', false);
   renderStructuredAlert(document.getElementById('successBox'), '', 'success', false);
-  if (showBanner) {
-    renderStructuredAlert(box, message, 'danger', true);
-  } else {
-    renderStructuredAlert(box, '', 'danger', false);
+  if (message) {
     showToast(message, 'danger');
   }
 }
@@ -382,6 +608,12 @@ async function requestJson(url, options = {}) {
 function destroyCharts() {
   Object.values(chartInstances).forEach((chart) => chart.destroy());
   Object.keys(chartInstances).forEach((key) => delete chartInstances[key]);
+  ['trendLegend', 'donutLegend', 'budgetLegend', 'dailyLegend'].forEach(clearElement);
+  const centerEl = document.getElementById('donutCenterLabel');
+  if (centerEl) {
+    centerEl.replaceChildren();
+    centerEl.hidden = true;
+  }
 }
 
 function clearElement(id) {
@@ -581,7 +813,16 @@ function resetUiToLogin(message = '', type = 'info') {
   appState.lastDashboardData = null;
   appState.chartsDirty = false;
   appState.editingResource = null;
+  appState.notifications = {
+    alerts: [],
+    limitations: [],
+    history: [],
+    lastInsightSig: '',
+    lastLimitationSig: '',
+  };
   destroyCharts();
+  clearElement('appToastStack');
+  renderAlertsCenter();
   [
     'transactionRows', 'invoiceRows', 'forecastRows', 'anomalyRows',
     'walletCardsGrid', 'userCategoryRows', 'budgetRows', 'recurringRows', 'goalRows', 'tagList',
@@ -675,21 +916,141 @@ function updateExportLinks() {
 
 /* ==================== USER WORKSPACE ==================== */
 
+function createAreaGradient(canvas, hexColor, topAlpha = 0.28, bottomAlpha = 0.01) {
+  const ctx = canvas.getContext('2d');
+  const height = canvas.clientHeight || 220;
+  const gradient = ctx.createLinearGradient(0, 0, 0, height);
+  gradient.addColorStop(0, hexToRgba(hexColor, topAlpha));
+  gradient.addColorStop(1, hexToRgba(hexColor, bottomAlpha));
+  return gradient;
+}
+
+function renderInlineChartLegend(containerId, chart, items) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.replaceChildren();
+  items.forEach((item) => {
+    const isInteractive = item.datasetIndex !== undefined && chart;
+    const el = document.createElement(isInteractive ? 'button' : 'span');
+    if (isInteractive) el.type = 'button';
+    el.className = `chart-legend-pill${isInteractive ? '' : ' is-static'}`;
+
+    const swatch = document.createElement('span');
+    swatch.className = item.style === 'line' ? 'chart-legend-line' : 'chart-legend-dot';
+    swatch.style.backgroundColor = item.color;
+    const text = document.createElement('span');
+    text.textContent = item.label;
+    el.append(swatch, text);
+
+    if (isInteractive) {
+      el.addEventListener('click', () => {
+        const visible = chart.isDatasetVisible(item.datasetIndex);
+        chart.setDatasetVisibility(item.datasetIndex, !visible);
+        el.classList.toggle('is-hidden', visible);
+        el.setAttribute('aria-pressed', String(!visible));
+        chart.update();
+      });
+    }
+    container.append(el);
+  });
+}
+
+function updateDonutCenter(totalAmount, visibleCount) {
+  const centerEl = document.getElementById('donutCenterLabel');
+  if (!centerEl) return;
+  centerEl.replaceChildren();
+  const title = document.createElement('div');
+  title.className = 'donut-center-title';
+  title.textContent = visibleCount > 0 ? 'Tổng chi' : 'Đã ẩn hết';
+  const val = document.createElement('div');
+  val.className = 'donut-center-value';
+  val.textContent = formatCompactVnd(totalAmount);
+  val.title = formatVnd(totalAmount);
+  centerEl.append(title, val);
+  centerEl.hidden = false;
+}
+
+function renderDonutLegend(containerId, chart, rows, colors) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.replaceChildren();
+  const grandTotal = rows.reduce((sum, r) => sum + Number(r.total || 0), 0);
+  updateDonutCenter(grandTotal, rows.length);
+
+  rows.forEach((row, idx) => {
+    const amount = Number(row.total || 0);
+    const pct = grandTotal > 0 ? ((amount / grandTotal) * 100).toFixed(1) : '0.0';
+    const color = colors[idx % colors.length];
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'donut-legend-item';
+    btn.title = `${row.name}: ${formatVnd(amount)} (${pct}%)`;
+
+    const dot = document.createElement('span');
+    dot.className = 'chart-legend-dot';
+    dot.style.backgroundColor = color;
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'donut-legend-name';
+    nameEl.textContent = row.name;
+
+    const pctEl = document.createElement('span');
+    pctEl.className = 'donut-legend-pct';
+    pctEl.textContent = `${pct}%`;
+
+    const amtEl = document.createElement('span');
+    amtEl.className = 'donut-legend-amt';
+    amtEl.textContent = formatCompactVnd(amount);
+
+    btn.append(dot, nameEl, pctEl, amtEl);
+    btn.addEventListener('click', () => {
+      chart.toggleDataVisibility(idx);
+      const isVisible = chart.getDataVisibility(idx);
+      btn.classList.toggle('is-hidden', !isVisible);
+      btn.setAttribute('aria-pressed', String(isVisible));
+      chart.update();
+
+      let visibleTotal = 0;
+      let visibleCount = 0;
+      rows.forEach((r, i) => {
+        if (chart.getDataVisibility(i)) {
+          visibleTotal += Number(r.total || 0);
+          visibleCount += 1;
+        }
+      });
+      updateDonutCenter(visibleTotal, visibleCount);
+    });
+    container.append(btn);
+  });
+}
+
 function renderCharts(data) {
   if (typeof Chart === 'undefined') {
     throw new Error('Không tải được Chart.js. Vui lòng tải lại trang.');
   }
   destroyCharts();
-  const theme = getChartTheme();
+  const theme = getChartTheme(document.getElementById('trendChart'));
   const isCompactViewport = window.innerWidth <= 480;
   appState.lastChartCompact = isCompactViewport;
   const tickFontSize = isCompactViewport ? 10 : 12;
-  const legendFontSize = isCompactViewport ? 11 : 12;
   const formatAxisVnd = (value) => (isCompactViewport ? formatCompactVnd(value) : formatVnd(value));
 
   Chart.defaults.font.family = theme.font;
   Chart.defaults.font.size = tickFontSize;
   Chart.defaults.color = theme.axis;
+
+  const commonTooltip = {
+    backgroundColor: theme.tooltipBg,
+    titleColor: '#f8fafc',
+    bodyColor: '#e2e8f0',
+    borderColor: 'rgba(148, 163, 184, 0.25)',
+    borderWidth: 1,
+    padding: 10,
+    cornerRadius: 8,
+    displayColors: true,
+    boxPadding: 5,
+  };
 
   const hasTrend = Array.isArray(data.trend) && data.trend.some((row) => Number(row.thu) > 0 || Number(row.chi) > 0);
   setChartEmpty('trendChart', !hasTrend, 'Chưa có dữ liệu dòng tiền 6 tháng', 'Thêm giao dịch thu hoặc chi để hệ thống vẽ biểu đồ xu hướng.');
@@ -698,54 +1059,87 @@ function renderCharts(data) {
       data: {
         labels: data.trend.map((row) => isCompactViewport ? String(row.ym).slice(5) : row.ym),
         datasets: [
-          { type: 'bar', label: 'Tổng thu', data: data.trend.map((row) => Number(row.thu)), backgroundColor: theme.income, borderRadius: 4 },
-          { type: 'bar', label: 'Tổng chi', data: data.trend.map((row) => Number(row.chi)), backgroundColor: theme.expense, borderRadius: 4 },
+          { type: 'bar', label: 'Tổng thu', data: data.trend.map((row) => Number(row.thu)), backgroundColor: theme.income, borderRadius: 5, maxBarThickness: 28 },
+          { type: 'bar', label: 'Tổng chi', data: data.trend.map((row) => Number(row.chi)), backgroundColor: theme.expense, borderRadius: 5, maxBarThickness: 28 },
           {
             type: 'line',
             label: 'Số dư ròng',
             data: data.trend.map((row) => Number(row.thu) - Number(row.chi)),
             borderColor: theme.balance,
             backgroundColor: theme.balance,
-            borderWidth: 2,
-            pointRadius: isCompactViewport ? 2 : 3,
-            tension: 0.3,
+            borderWidth: 2.5,
+            pointRadius: isCompactViewport ? 2.5 : 3.5,
+            pointHoverRadius: 5,
+            tension: 0.32,
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { labels: { boxWidth: isCompactViewport ? 10 : 12, padding: isCompactViewport ? 8 : 12, font: { size: legendFontSize } } },
-          tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${formatVnd(ctx.raw)}` } },
+          legend: { display: false },
+          tooltip: { ...commonTooltip, callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${formatVnd(ctx.raw)}` } },
         },
         scales: {
-          x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, font: { size: tickFontSize } } },
-          y: { grid: { color: theme.grid }, ticks: { maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: formatAxisVnd } },
+          x: { border: { display: false }, grid: { display: false }, ticks: { color: theme.axis, maxRotation: 0, autoSkip: true, font: { size: tickFontSize } } },
+          y: {
+            border: { display: false, dash: [4, 4] },
+            grid: { color: theme.grid, tickLength: 0 },
+            ticks: { color: theme.axis, maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: formatAxisVnd },
+          },
         },
       },
     });
+    renderInlineChartLegend('trendLegend', chartInstances.trend, [
+      { label: 'Tổng thu', color: theme.income, datasetIndex: 0 },
+      { label: 'Tổng chi', color: theme.expense, datasetIndex: 1 },
+      { label: 'Số dư ròng', color: theme.balance, datasetIndex: 2, style: 'line' },
+    ]);
   }
 
   const hasCategories = Array.isArray(data.categories) && data.categories.some((row) => Number(row.total) > 0);
   setChartEmpty('donutChart', !hasCategories, 'Chưa có chi tiêu theo danh mục', 'Các khoản chi trong kỳ này sẽ hiển thị tỷ trọng tại đây.');
   if (hasCategories) {
-    chartInstances.donut = new Chart(document.getElementById('donutChart'), {
+    const donutCanvas = document.getElementById('donutChart');
+    const donutTheme = getChartTheme(donutCanvas);
+    const activeRows = data.categories.filter((row) => Number(row.total) > 0);
+    const sliceColors = activeRows.map((_, idx) => donutTheme.palette[idx % donutTheme.palette.length]);
+    const grandTotal = activeRows.reduce((sum, r) => sum + Number(r.total), 0);
+
+    chartInstances.donut = new Chart(donutCanvas, {
       type: 'doughnut',
       data: {
-        labels: data.categories.map((row) => row.name),
-        datasets: [{ data: data.categories.map((row) => Number(row.total)), backgroundColor: theme.palette, borderWidth: 2, borderColor: theme.surface }],
+        labels: activeRows.map((row) => row.name),
+        datasets: [{
+          data: activeRows.map((row) => Number(row.total)),
+          backgroundColor: sliceColors,
+          borderColor: donutTheme.surface,
+          borderWidth: 2,
+          borderRadius: 4,
+          hoverOffset: 6,
+        }],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        cutout: isCompactViewport ? '58%' : '64%',
+        cutout: '66%',
         plugins: {
-          legend: { position: 'bottom', labels: { boxWidth: isCompactViewport ? 10 : 12, padding: isCompactViewport ? 8 : 12, font: { size: legendFontSize } } },
-          tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${formatVnd(ctx.raw)}` } },
+          legend: { display: false },
+          tooltip: {
+            ...commonTooltip,
+            callbacks: {
+              label: (ctx) => {
+                const pct = grandTotal > 0 ? ((Number(ctx.raw) / grandTotal) * 100).toFixed(1) : '0.0';
+                return ` ${ctx.label}: ${formatVnd(ctx.raw)} (${pct}%)`;
+              },
+            },
+          },
         },
       },
     });
+    renderDonutLegend('donutLegend', chartInstances.donut, activeRows, sliceColors);
   }
 
   const hasBudgets = Array.isArray(data.budgets) && data.budgets.length > 0;
@@ -765,7 +1159,8 @@ function renderCharts(data) {
         datasets: [{
           label: 'Đã sử dụng (%)',
           data: budgetMeta.map((m) => m.pct),
-          borderRadius: 4,
+          borderRadius: 6,
+          maxBarThickness: 22,
           backgroundColor: budgetMeta.map((m) => (m.zeroExceeded || m.pct > 100) ? theme.expense : (m.pct >= 85 ? theme.warning : theme.income)),
         }],
       },
@@ -774,71 +1169,145 @@ function renderCharts(data) {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { labels: { boxWidth: isCompactViewport ? 10 : 12, font: { size: legendFontSize } } },
+          legend: { display: false },
           tooltip: {
+            ...commonTooltip,
             callbacks: {
               label: (ctx) => {
                 const m = budgetMeta[ctx.dataIndex];
                 if (m && m.zeroExceeded) {
-                  return `Vượt hạn mức (hạn mức 0 đ, đã chi ${formatVnd(m.actual)})`;
+                  return ` Vượt hạn mức (hạn mức 0 đ, đã chi ${formatVnd(m.actual)})`;
                 }
-                return `${ctx.raw}% (${formatVnd(m?.actual || 0)} / ${formatVnd(m?.limit || 0)})`;
+                return ` ${ctx.raw}% (${formatVnd(m?.actual || 0)} / ${formatVnd(m?.limit || 0)})`;
               },
             },
           },
         },
         scales: {
-          x: { beginAtZero: true, grid: { color: theme.grid }, ticks: { maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: (value) => `${value}%` } },
-          y: { grid: { display: false }, ticks: { font: { size: tickFontSize } } },
+          x: {
+            beginAtZero: true,
+            border: { display: false, dash: [4, 4] },
+            grid: { color: theme.grid, tickLength: 0 },
+            ticks: { color: theme.axis, maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: (value) => `${value}%` },
+          },
+          y: { border: { display: false }, grid: { display: false }, ticks: { color: theme.axis, font: { size: tickFontSize } } },
         },
       },
     });
+    renderInlineChartLegend('budgetLegend', null, [
+      { label: '< 85%', color: theme.income },
+      { label: '85–100%', color: theme.warning },
+      { label: '> 100%', color: theme.expense },
+    ]);
   }
 
   const hasDaily = Array.isArray(data.daily) && data.daily.some((row) => Number(row.thu) > 0 || Number(row.chi) > 0);
   setChartEmpty('dailyChart', !hasDaily, 'Chưa có biến động thu chi theo ngày', 'Ghi nhận giao dịch trong kỳ để xem dòng tiền từng ngày.');
   if (hasDaily) {
-    chartInstances.daily = new Chart(document.getElementById('dailyChart'), {
+    const dailyCanvas = document.getElementById('dailyChart');
+    const incomeGradient = createAreaGradient(dailyCanvas, theme.income, 0.28, 0.01);
+    const expenseGradient = createAreaGradient(dailyCanvas, theme.expense, 0.26, 0.01);
+
+    chartInstances.daily = new Chart(dailyCanvas, {
       type: 'line',
       data: {
         labels: data.daily.map((row) => row.day.slice(8)),
         datasets: [
-          { label: 'Thu', data: data.daily.map((row) => Number(row.thu)), borderColor: theme.income, backgroundColor: theme.incomeFill, fill: true, pointRadius: isCompactViewport ? 1.5 : 3, tension: 0.25 },
-          { label: 'Chi', data: data.daily.map((row) => Number(row.chi)), borderColor: theme.expense, backgroundColor: theme.expenseFill, fill: true, pointRadius: isCompactViewport ? 1.5 : 3, tension: 0.25 },
+          {
+            label: 'Thu',
+            data: data.daily.map((row) => Number(row.thu)),
+            borderColor: theme.income,
+            backgroundColor: incomeGradient,
+            borderWidth: 2.25,
+            fill: true,
+            pointRadius: 0,
+            pointHoverRadius: 5,
+            pointHoverBackgroundColor: theme.income,
+            pointHoverBorderColor: theme.surface,
+            pointHoverBorderWidth: 2,
+            tension: 0.32,
+          },
+          {
+            label: 'Chi',
+            data: data.daily.map((row) => Number(row.chi)),
+            borderColor: theme.expense,
+            backgroundColor: expenseGradient,
+            borderWidth: 2.25,
+            fill: true,
+            pointRadius: 0,
+            pointHoverRadius: 5,
+            pointHoverBackgroundColor: theme.expense,
+            pointHoverBorderColor: theme.surface,
+            pointHoverBorderWidth: 2,
+            tension: 0.32,
+          },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { labels: { boxWidth: isCompactViewport ? 10 : 12, padding: isCompactViewport ? 8 : 12, font: { size: legendFontSize } } },
-          tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${formatVnd(ctx.raw)}` } },
+          legend: { display: false },
+          tooltip: {
+            ...commonTooltip,
+            callbacks: {
+              title: (items) => (items.length ? `Ngày ${items[0].label}` : ''),
+              label: (ctx) => ` ${ctx.dataset.label}: ${formatVnd(ctx.raw)}`,
+            },
+          },
         },
         scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: isCompactViewport ? 6 : 12, autoSkip: true, maxRotation: 0, font: { size: tickFontSize } } },
-          y: { grid: { color: theme.grid }, ticks: { maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: formatAxisVnd } },
+          x: {
+            border: { display: false },
+            grid: { display: false },
+            ticks: { color: theme.axis, maxTicksLimit: isCompactViewport ? 6 : 12, autoSkip: true, maxRotation: 0, font: { size: tickFontSize } },
+          },
+          y: {
+            beginAtZero: true,
+            border: { display: false, dash: [4, 4] },
+            grid: { color: theme.grid, tickLength: 0 },
+            ticks: { color: theme.axis, maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: formatAxisVnd },
+          },
         },
       },
     });
+    renderInlineChartLegend('dailyLegend', chartInstances.daily, [
+      { label: 'Thu', color: theme.income, datasetIndex: 0 },
+      { label: 'Chi', color: theme.expense, datasetIndex: 1 },
+    ]);
   }
 }
 
 function renderInsights(insights) {
-  const box = document.getElementById('insightBox');
-  box.replaceChildren();
-  if (!insights.length) {
-    box.textContent = 'Không có cảnh báo bất thường hoặc vượt ngân sách trong kỳ này.';
+  const list = Array.isArray(insights) ? insights.filter(Boolean) : [];
+  appState.notifications.alerts = list;
+  renderAlertsCenter();
+
+  const month = document.getElementById('monthFilter')?.value || '';
+  const sig = `${month}|${list.join('||')}`;
+  if (!list.length) {
+    appState.notifications.lastInsightSig = sig;
     return;
   }
-  insights.forEach((insight) => {
-    const line = document.createElement('div');
-    line.className = 'd-flex align-items-start gap-2';
-    const icon = document.createElement('i');
-    icon.className = insight.includes('Cảnh báo') ? 'bi bi-exclamation-triangle-fill icon-warning-token mt-1' : 'bi bi-lightbulb-fill text-primary mt-1';
-    const text = document.createElement('span');
-    text.textContent = insight;
-    line.append(icon, text);
-    box.append(line);
+  if (sig === appState.notifications.lastInsightSig) {
+    return;
+  }
+  appState.notifications.lastInsightSig = sig;
+
+  const hasDanger = list.some((msg) => classifyInsightSeverity(msg) === 'danger');
+  const hasWarning = list.some((msg) => classifyInsightSeverity(msg) === 'warning');
+  const toastVariant = hasDanger ? 'danger' : (hasWarning ? 'warning' : 'info');
+  const previewLines = list.slice(0, 2);
+  const remainingCount = list.length - previewLines.length;
+  showToast('', toastVariant, {
+    title: hasDanger || hasWarning ? `Cảnh báo tài chính kỳ ${month}` : `Phân tích nhanh kỳ ${month}`,
+    lines: previewLines,
+    hint: remainingCount > 0
+      ? `Còn ${remainingCount} cảnh báo khác — bấm biểu tượng chuông trên thanh tiêu đề để xem đủ.`
+      : 'Bạn có thể xem lại bất cứ lúc nào tại biểu tượng chuông phía trên.',
+    duration: TOAST_DEFAULT_DURATION_MS,
+    recordHistory: false,
   });
 }
 
@@ -882,17 +1351,23 @@ async function loadForecast() {
   document.getElementById('fcNextRange').textContent =
     `Khoảng ${formatVnd(data.next_month.min_amount)}–${formatVnd(data.next_month.max_amount)} (${(Number(data.next_month.confidence) * 100).toFixed(1)}%)`;
 
-  const limBox = document.getElementById('forecastLimitations');
-  limBox.replaceChildren();
-  if (data.limitations && data.limitations.length) {
-    limBox.classList.remove('d-none');
-    data.limitations.forEach((msg) => {
-      const div = document.createElement('div');
-      div.textContent = `Lưu ý giới hạn: ${msg}`;
-      limBox.append(div);
-    });
-  } else {
-    limBox.classList.add('d-none');
+  const limitations = Array.isArray(data.limitations) ? data.limitations.filter(Boolean) : [];
+  appState.notifications.limitations = limitations;
+  renderAlertsCenter();
+  const limSig = `${month}|${limitations.join('||')}`;
+  if (limitations.length && limSig !== appState.notifications.lastLimitationSig) {
+    appState.notifications.lastLimitationSig = limSig;
+    if (appState.activeSection === 'userForecastMl') {
+      showToast('', 'warning', {
+        title: 'Lưu ý độ tin cậy dự báo',
+        lines: limitations.slice(0, 2),
+        hint: 'Xem đầy đủ tại biểu tượng chuông trên thanh tiêu đề.',
+        duration: TOAST_DEFAULT_DURATION_MS,
+        recordHistory: false,
+      });
+    }
+  } else if (!limitations.length) {
+    appState.notifications.lastLimitationSig = limSig;
   }
 
   const body = document.getElementById('forecastRows');
@@ -2529,6 +3004,7 @@ async function showApp(payload) {
 
   document.getElementById('authPanel').hidden = true;
   document.getElementById('appPanel').hidden = false;
+  requestAnimationFrame(() => syncTopbarHeightVar());
   document.getElementById('currentUserName').textContent = appState.user.name;
   document.getElementById('currentUserEmail').textContent = appState.user.email;
   document.getElementById('userAvatar').textContent = initialsOf(appState.user.name);
@@ -3224,10 +3700,24 @@ function bindEvents() {
   document.querySelectorAll('.admin-retrain-btn').forEach((btn) => {
     btn.addEventListener('click', () => retrainModel(btn.dataset.model, btn));
   });
+
+  const clearHistoryBtn = document.getElementById('clearAlertHistoryBtn');
+  if (clearHistoryBtn) {
+    clearHistoryBtn.addEventListener('click', () => {
+      appState.notifications.history = [];
+      renderAlertsCenter();
+    });
+  }
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
   bindEvents();
+  renderAlertsCenter();
+  syncTopbarHeightVar();
+  const topbarEl = document.querySelector('.app-topbar');
+  if (topbarEl && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => syncTopbarHeightVar()).observe(topbarEl);
+  }
   const currentMonth = localMonth();
   const today = localDate();
   document.getElementById('monthFilter').value = currentMonth;
@@ -3239,6 +3729,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let chartResizeTimer = null;
   window.addEventListener('resize', () => {
+    syncTopbarHeightVar();
     clearTimeout(chartResizeTimer);
     chartResizeTimer = setTimeout(() => {
       const overviewSection = document.getElementById('sec-userOverview');
