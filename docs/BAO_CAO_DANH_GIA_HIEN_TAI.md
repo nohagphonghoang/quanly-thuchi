@@ -1,0 +1,735 @@
+# Báo cáo đánh giá hiện trạng FinGuard
+
+- Ngày đánh giá: 25/12/2026
+- Commit đang kiểm tra: `47068f1d7f9aa1375eced4d2c027920978999e0c`
+- Phạm vi: toàn bộ cây dự án, giao diện, backend API, bảo mật, CSDL, ML/OCR, Docker và tài liệu hiện có
+- Trạng thái: **báo cáo duy nhất hiện hành**
+
+## 1. Kết luận tổng quan
+
+FinGuard là ứng dụng tài chính cá nhân có phạm vi chức năng khá đầy đủ:
+
+- PHP 8.3 + PDO MySQL/InnoDB
+- Session + RBAC + CSRF
+- Vanilla JavaScript + Bootstrap 5 + Chart.js
+- Python stdlib cho ML và PyMuPDF/Pillow/Tesseract cho OCR
+- Docker/Apache
+
+Dự án đã đạt mức tốt cho đồ án và demo học thuật. Các nền tảng quan trọng như phân quyền backend, tách dữ liệu theo user, prepared statements, cookie bảo mật, CSRF authenticated request và kiểm tra input đã có.
+
+Tuy nhiên, dự án chưa đạt mức production-ready. Các điểm cần ưu tiên là:
+
+1. Hoàn thiện thu hồi phiên và kiểm thử session timeout bằng DB thật.
+2. Backup/restore có kiểm thử.
+3. Rate limit an toàn sau reverse proxy.
+4. CSP/HSTS và chính sách public-auth.
+5. Kiểm tra số dư khi chuyển tiền.
+6. Ngăn xóa dữ liệu có cascade nguy hiểm.
+7. Loại bỏ mutation khỏi GET.
+8. Live DB/E2E/browser test.
+
+## 2. Kết quả kiểm chứng đã chạy
+
+| Kiểm tra | Kết quả |
+|---|---|
+| PHP syntax | 17/17 file `.php` pass, 0 lỗi |
+| Python unit tests | 16/16 tests pass |
+| DOM ID static check | 221 ID HTML, 147 ID được JavaScript gọi; không thiếu ID, không trùng ID |
+| Git worktree | Không có thay đổi chưa commit |
+| Live MySQL | Chưa chạy trong lượt đánh giá này |
+| Browser E2E / visual | Chưa chạy trong lượt đánh giá này |
+
+Các kết quả trên chỉ chứng minh syntax/test static. Không thay thế kiểm thử live với MySQL, session thật, upload thật và trình duyệt thật.
+
+## 3. Cấu trúc hệ thống hiện tại
+
+### 3.1. Giao diện
+
+- `index.html`: toàn bộ DOM ứng dụng và modal.
+- `assets/js/dashboard.js`: trạng thái ứng dụng, API call, render bảng/biểu đồ, event handling.
+- `assets/css/style.css`: giao diện chính.
+- `assets/css/responsive.css`: responsive và container queries.
+- `assets/css/tokens.css`: design tokens.
+- Font/vendor được đóng gói local.
+
+### 3.2. Backend
+
+- `api/bootstrap.php`: session, permission map, CSRF, validation, audit, logging, subprocess Python.
+- `api/auth.php`: login/register/logout/profile/password.
+- `api/transactions.php`: CRUD giao dịch, tags, đối soát.
+- `api/resources.php`: ví, danh mục, tag, recurring, budget, saving goal.
+- `api/admin.php`: dashboard admin, user, category, labels, ML, logs.
+- `api/dashboard_stats.php`, `forecast.php`, `simulation.php`, `anomaly.php`: dashboard và ML.
+- `api/import_csv.php`, `api/import_json.php`, `api/export.php`: nhập/xuất.
+- `api/upload_invoice.php`, `api/invoice_file.php`: OCR và xem hóa đơn.
+
+### 3.3. CSDL
+
+Các nhóm bảng hiện có:
+
+- Roles, Users
+- Categories, Tags, Transaction Tags
+- Wallets, Transactions
+- Recurring Rules
+- Invoices
+- Budgets, Saving Goals
+- ML Models, Training Labels
+- Expense Forecasts, Anomaly Alerts
+- Audit Logs, System Error Logs
+
+### 3.4. ML/OCR
+
+- `finance_ml.py`: Naive Bayes, OLS forecast, MAD anomaly, evaluation.
+- `ocr_reconcile.py`: OCR hóa đơn, parse ngày/số tiền.
+- `clean_csv.py`: chuẩn hóa CSV.
+
+## 4. Những chức năng đã đạt được
+
+### 4.1. Người dùng
+
+- Đăng nhập, đăng ký, đăng xuất.
+- Dashboard KPI và biểu đồ.
+- CRUD giao dịch.
+- Tìm kiếm/lọc loại và tag.
+- Gắn tag vào giao dịch.
+- Đối soát hóa đơn OCR.
+- Xem file hóa đơn gốc qua endpoint có kiểm tra ownership.
+- Ví và chuyển tiền nội bộ.
+- Ngân sách tháng.
+- Khoản chi định kỳ.
+- Mục tiêu tiết kiệm.
+- Danh mục cá nhân.
+- Dự báo chi tiêu ba lớp.
+- Mô phỏng giảm chi.
+- Cảnh báo bất thường có phản hồi.
+- Nhập CSV/JSON và xuất CSV/JSON.
+- Cập nhật hồ sơ và đổi mật khẩu.
+
+### 4.2. Quản trị
+
+- Dashboard tổng hợp ẩn danh.
+- Tạo, khóa/mở, đổi vai trò user.
+- Chặn tự khóa/hạ quyền tài khoản đang đăng nhập.
+- Chặn khóa/xóa admin hoạt động cuối cùng.
+- CRUD danh mục chuẩn.
+- CRUD nhãn huấn luyện chuẩn.
+- Đánh giá ML.
+- Xem audit logs và error logs.
+
+### 4.3. Giao diện
+
+- Responsive cho mobile/tablet/laptop/desktop.
+- Container query cho grid.
+- Mobile card cho bảng.
+- Drawer mobile có focus trap và Escape.
+- ARIA cho auth tab và điều hướng.
+- Toast thông báo.
+- Modal xác nhận thay cho `window.confirm`.
+- Loading/disable nút cho nhiều form.
+- Render dữ liệu động chủ yếu bằng `textContent`.
+- Font/vendor offline.
+
+## 5. Bảo mật hiện có
+
+| Tính năng | Trạng thái | Đánh giá |
+|---|---|---|
+| Hash mật khẩu | Có | `password_hash(PASSWORD_DEFAULT)` |
+| RBAC Admin/User | Có | Permission map ở backend |
+| Dữ liệu riêng từng user | Có | API tài chính dùng session `user_id` |
+| SQL Injection | Có | PDO prepared statements, native prepares |
+| XSS frontend | Có phần | Dữ liệu động dùng DOM API, chưa có CSP |
+| CSRF authenticated request | Có | `X-CSRF-Token` + `hash_equals` |
+| CSRF login/register | Chưa | Chưa có token hoặc kiểm tra Origin/Referer |
+| Rate limit login | Có phần | Email/IP, có rủi ro proxy |
+| Rate limit register | Có | 10 tài khoản/60 phút theo IP |
+| Cookie phiên | Có | HttpOnly, SameSite=Lax, Secure theo HTTPS |
+| Regenerate session ID | Có | Khi login và đổi mật khẩu |
+| Session timeout | Có phần | Idle/absolute timeout đã có; chưa live-test |
+| Thu hồi phiên | Có phần | Logout destroy session; chưa có revoke cross-device |
+| Nhật ký hoạt động | Có | Audit logs và system error logs |
+| Kiểm tra quyền backend | Có | Không chỉ ẩn nút frontend |
+| CSP/HSTS | Chưa | Chưa cấu hình |
+| Backup/restore | Chưa | Chưa có script hoặc scheduler |
+
+## 6. Lỗi và thiếu sót cần sửa
+
+### 6.1. Bảo mật — mức cao
+
+1. **Session timeout đã có nhưng chưa live-test**
+   - Idle timeout và absolute timeout đã được thêm.
+   - Chưa kiểm thử bằng session thật + MySQL.
+   - Chưa có cơ chế revoke session cross-device từ server.
+
+2. **Rate limit theo IP sau reverse proxy**
+   - `TRUST_PROXY=0` mặc định.
+   - Khi bật proxy, cần xác minh chain IP và xử lý trusted proxy.
+   - IP chung có thể khóa login của nhiều user.
+
+3. **Login/register chưa có CSRF**
+   - SameSite=Lax giúp giảm rủi ro nhưng không thay cho CSRF token hoặc Origin/Referer check.
+
+4. **Chưa có CSP/HSTS**
+   - Thiếu lớp phòng thủ XSS và ép HTTPS ở HTTP header.
+
+5. **Chưa có backup/restore**
+   - Chỉ có khuyến nghị `mysqldump` trong tài liệu cũ.
+   - Chưa có script, retention, restore drill hoặc scheduler.
+
+6. **Demo credentials tồn tại trong source**
+   - Seed/full SQL chứa tài khoản và mật khẩu demo.
+   - Không được dùng seed/demo credentials trên production.
+
+### 6.2. Logic backend — mức cao
+
+1. **Chuyển tiền không kiểm tra số dư nguồn**
+   - `api/transfer.php` chỉ kiểm tra ví tồn tại và khác nhau.
+   - Không kiểm tra ví nguồn đủ tiền.
+   - Có thể tạo số dư âm.
+
+2. **Xóa danh mục cá nhân có thể cascade ngân sách**
+   - `resources.php` xóa danh mục trực tiếp.
+   - `budgets.category_id` có `ON DELETE CASCADE`.
+   - Có thể xóa hàng loạt ngân sách của user.
+
+3. **GET ghi dữ liệu**
+   - `dashboard_stats.php` upsert/xóa anomaly alerts.
+   - `forecast.php` ghi cache forecast.
+   - Vi phạm HTTP semantics và có thể tạo race/deadlock.
+
+4. **Logout lỗi bị bỏ qua**
+   - Frontend dùng `catch {}`.
+   - UI reset login dù server session có thể chưa được hủy.
+
+5. **Không có luồng recurring thực tế**
+   - Chỉ dùng recurring rules cho dự báo.
+   - Không có cron hoặc nút ghi nhận giao dịch kỳ này.
+
+### 6.3. Logic backend — mức trung bình
+
+1. **Không có transaction lock cho số dư ví**
+   - Chuyển tiền concurrent có thể tạo race.
+
+2. **Không có pagination**
+   - Transactions: 500 dòng.
+   - Invoices: 100 dòng.
+   - Admin logs: 50–200 dòng.
+
+3. **Không có filter khoảng ngày tùy chọn**
+   - Chỉ filter theo tháng.
+
+4. **Không có giới hạn request chung**
+   - Upload/OCR/import/retrain chưa có rate limit riêng.
+
+5. **Subprocess Python**
+   - Có timeout 45 giây ở OCR và 30 giây ở helper.
+   - Cần kiểm tra tất cả endpoint gọi Python để bảo đảm timeout và cleanup nhất quán.
+
+### 6.4. Giao diện / UX
+
+1. **Reload quá rộng**
+   - `refreshUserWorkspace()` tải đồng thời dashboard, forecast, transactions, planning và anomaly.
+   - Một thao tác nhỏ có thể reload toàn bộ workspace.
+
+2. **Một file JavaScript quá lớn**
+   - `dashboard.js` tập trung state, API, render, event và modal.
+   - Khó test và khó sửa từng vùng.
+
+3. **Chưa có visual/browser E2E**
+   - Responsive CSS có tốt nhưng chưa được xác nhận bằng trình duyệt thật.
+
+4. **Chưa có test frontend**
+   - Không có test DOM, event, modal, loading và request failure.
+
+5. **Còn một số trạng thái lỗi**
+   - Logout swallow error.
+   - Một số endpoint chỉ hiển thị toast chung.
+   - Chưa có test network failure và stale session.
+
+### 6.5. ML/OCR
+
+1. **Evaluation phân loại**
+   - Đã deduplicate và stratify fold.
+   - Cần kiểm tra lại với dữ liệu thật và phân bố class lệch.
+
+2. **Forecast**
+   - OLS đơn biến chưa nắm bắt mùa vụ/bất thường.
+   - Cần kiểm chứng trên dữ liệu thật.
+
+3. **Anomaly**
+   - Precision chỉ tính trên phản hồi.
+   - Chưa đo Recall hoặc false negative.
+
+4. **OCR**
+   - Parse số tiền đã được cải thiện.
+   - Cần test thêm nhiều định dạng tiền Việt, PDF nhiều trang và ảnh chất lượng thấp.
+
+## 7. Kế hoạch sửa theo nhiều giai đoạn
+
+Không sửa đồng loạt. Mỗi giai đoạn phải pass test và được xác nhận trước khi chuyển sang giai đoạn kế tiếp.
+
+### Giai đoạn 0 — Chốt baseline và test matrix
+
+**Mục tiêu**
+
+- Chốt hành vi hiện tại trước khi sửa.
+- Không thay đổi code nghiệp vụ ở giai đoạn này.
+
+**Việc cần làm**
+
+- Lưu baseline PHP syntax, Python tests và DOM check.
+- Tạo danh sách endpoint cần test.
+- Tạo test matrix cho:
+  - Login/register/logout
+  - RBAC Admin/User
+  - Ownership
+  - CSRF
+  - Upload/import/export
+  - Transfer
+  - Recurring/budget/category
+  - Browser responsive
+
+**Tiêu chí hoàn thành**
+
+- Có checklist test có thể lặp lại.
+- Có kết quả baseline rõ ràng.
+- Không có thay đổi production behavior.
+
+#### Kết quả baseline Giai đoạn 0
+
+Ngày chốt: 25/12/2026
+
+| Kiểm tra | Kết quả baseline |
+|---|---|
+| PHP syntax | PASS — 17/17 file `.php`, 0 lỗi |
+| Python unit tests | PASS — 16/16 tests |
+| DOM ID static check | PASS — 221 ID HTML, 147 ID JavaScript; không thiếu ID, không trùng ID |
+| Git worktree | Có thay đổi tài liệu Giai đoạn 0; chưa sửa production code |
+| Live MySQL integration | Chưa chạy |
+| Browser E2E / visual | Chưa chạy |
+
+#### Test matrix bắt buộc cho các giai đoạn sau
+
+| Nhóm | Luồng cần test | Kết quả mong đợi |
+|---|---|---|
+| Auth | Register → Login → Session → Logout | Tạo tài khoản đúng; login trả user/permissions/CSRF; logout làm mất phiên |
+| Auth lỗi | Email sai, mật khẩu sai, tài khoản inactive | Trả 400/401; không lộ trạng thái tài khoản; ghi login_failed |
+| Session | Reload trang, hết idle, hết absolute, logout | Session hợp lệ được duy trì; session hết hạn bị chặn; logout không còn dùng được |
+| CSRF | POST/PUT/PATCH/DELETE thiếu hoặc sai token | Trả 403; request hợp lệ pass |
+| RBAC | User gọi admin API; Admin gọi user API | User bị 403; Admin chỉ được quyền phù hợp; không dùng frontend làm kiểm tra duy nhất |
+| Ownership | User A đọc/sửa/xóa tài nguyên User B | Trả 403/404; không trả dữ liệu của User B |
+| Transactions | Add/update/delete/filter/tag | Dữ liệu đúng user; amount/date/type hợp lệ; tag chỉ thuộc user |
+| Transfer | Ví khác nhau, ví không tồn tại, số dư không đủ, concurrent transfer | Không tạo số dư âm; race không làm sai tổng |
+| Category/budget | Xóa category đang dùng; đổi category; duplicate name | Không cascade mất ngân sách; trả lỗi rõ ràng |
+| Invoice/OCR | JPG/PNG/WEBP/PDF hợp lệ, sai MIME, quá 12 MB, PDF nhiều trang | Chỉ nhận file hợp lệ; không lưu file rác; ownership được kiểm tra |
+| Import/export | CSV/JSON hợp lệ, sai schema, duplicate, formula injection | Import đúng; duplicate bỏ qua; CSV export không thực thi công thức |
+| ML | Classify, evaluate, forecast, anomaly | Không crash; metrics có giới hạn; không dùng dữ liệu cá nhân ngoài scope |
+| Browser | Mobile/tablet/laptop/desktop, modal, drawer, toast, loading | Không overflow; focus trap; không double-submit; responsive pass |
+| Regression | PHP syntax, Python tests, DOM check | Tất cả baseline pass sau mỗi giai đoạn |
+
+#### Test case tối thiểu cho Giai đoạn 1
+
+1. Login hợp lệ tạo session mới và CSRF token mới.
+2. Session idle timeout làm request tiếp theo trả 401.
+3. Absolute timeout không thể bị reset bằng activity.
+4. Logout làm session hiện tại không còn dùng được.
+5. Login/register thiếu CSRF token phải bị từ chối.
+6. Login/register có CSRF token hợp lệ phải pass.
+7. IP proxy không khóa sai nhóm user.
+8. Request từ Origin không hợp lệ bị từ chối nếu policy yêu cầu.
+9. Security headers có CSP/HSTS/`X-Content-Type-Options`/`X-Frame-Options`.
+10. Cookie session có HttpOnly, Secure khi HTTPS và SameSite phù hợp.
+
+#### Cổng xác nhận Giai đoạn 0
+
+- [x] Baseline PHP syntax đã chụp.
+- [x] Baseline Python tests đã chụp.
+- [x] Baseline DOM static check đã chụp.
+- [x] Test matrix có thể lặp lại đã ghi.
+- [x] Không sửa production code.
+- [ ] Live MySQL integration chưa có.
+- [ ] Browser E2E / visual chưa có.
+
+Giai đoạn 0 được xem là hoàn thành cho phần baseline static. Live MySQL và browser E2E vẫn là phần chưa thực hiện và phải được bổ sung trước Giai đoạn 7.
+
+### Giai đoạn 1 — Bảo mật nền và session
+
+**Mục tiêu**
+
+- Hoàn thiện quản lý phiên và public-auth security.
+
+**Việc cần làm**
+
+- Idle timeout và absolute timeout.
+- Session revoke/logout server-side.
+- Xác minh session version hoặc phiên bản token.
+- CSRF cho login/register.
+- Origin/Referer check phù hợp với SameSite.
+- Proxy-safe rate limit.
+- CSP và HSTS cấu hình.
+
+**Tiêu chí hoàn thành**
+
+- Phiên hết hạn theo policy.
+- Logout làm mất hiệu lực session trên server.
+- Login/register chống CSRF.
+- Không khóa sai user khi dùng proxy.
+- Không có CSP violation ở luồng chính.
+
+#### Giai đoạn 1A — Session timeout
+
+**Trạng thái:** Đã sửa phần timeout, chưa sửa CSRF login/register, proxy-safe rate limit hoặc CSP/HSTS.
+
+**Thay đổi**
+
+- Thêm idle timeout mặc định 30 phút.
+- Thêm absolute timeout mặc định 8 giờ.
+- Ghi `auth_started_at` và `auth_last_activity_at` khi login.
+- Cập nhật activity sau mỗi request authenticated hợp lệ.
+- Absolute timeout không bị reset bởi activity.
+- Session cũ thiếu timestamp được khởi tạo tại lần request tiếp theo.
+- Timeout làm session bị clear, session file bị destroy và cookie bị xóa.
+- Logout dùng cùng helper invalidate session.
+- Thêm cấu hình `SESSION_IDLE_TIMEOUT_SECONDS` và `SESSION_ABSOLUTE_TIMEOUT_SECONDS`.
+
+**Kiểm tra**
+
+- `php tests/session_timeout_test.php`: PASS.
+- PHP syntax: 19/19 file `.php` pass.
+- Python regression: 16/16 tests pass.
+- Live MySQL/session test: chưa chạy.
+
+**Còn lại trong Giai đoạn 1**
+
+- [ ] CSRF login/register
+- [ ] Origin/Referer policy
+- [ ] Proxy-safe rate limit
+- [ ] CSP/HSTS
+- [ ] Live session timeout test bằng DB thật
+
+### Giai đoạn 2 — Authorization và data isolation
+
+**Mục tiêu**
+
+- Xác minh mọi endpoint không thể truy cập dữ liệu người khác.
+
+**Việc cần làm**
+
+- Review toàn bộ API theo `require_permission`.
+- Test cross-user request.
+- Test admin/user matrix.
+- Kiểm tra GET/POST/DELETE.
+- Kiểm tra upload invoice và export.
+- Kiểm tra ownership cho category/tag/wallet/transaction.
+
+#### Giai đoạn 2A — Review permission và ownership tĩnh
+
+**Trạng thái:** Đã review tĩnh, chưa chạy live cross-user test.
+
+**Kết quả review tĩnh**
+
+| API | Permission / ownership | Kết quả |
+|---|---|---|
+| `auth.php` | Profile/password dùng session user; login/register public | PASS tĩnh |
+| `transactions.php` | `finance.transactions`; mọi CRUD/filter/reconcile dùng session user | PASS tĩnh |
+| `resources.php` | Permission theo resource; update/delete kiểm tra owned_id | PASS tĩnh |
+| `transfer.php` | `finance.transfer`; ví nguồn/đích kiểm tra user_id | PASS tĩnh |
+| `invoice_file.php` | `finance.invoices`; invoice query có `invoice_id + user_id` | PASS tĩnh |
+| `upload_invoice.php` | `finance.invoices`; candidate transaction và insert dùng session user | PASS tĩnh |
+| `import_csv.php` / `import_json.php` | `finance.import_export`; transaction insert dùng session user | PASS tĩnh |
+| `export.php` | `finance.import_export`; export query `t.user_id = ?` | PASS tĩnh |
+| `dashboard_stats.php` / `forecast.php` | Permission tài chính; query dùng session user | PASS tĩnh |
+| `simulation.php` / `anomaly.php` | Permission tài chính; forecast/alert query dùng session user | PASS tĩnh |
+| `admin.php` | Từng action gọi `require_permission('admin.*')` | PASS tĩnh |
+
+**Phát hiện cần xác minh bằng live test**
+
+- Không thấy endpoint tài chính nhận `user_id` từ request.
+- Không thấy SQL update/delete tài chính thiếu điều kiện `user_id`.
+- `admin.php` có `user_id` trong request theo đúng nghiệp vụ admin; không được coi là lỗ hổng.
+- Cần live-test cross-user cho transaction, wallet, tag, invoice, anomaly, recurring/budget/goal.
+- Cần live-test admin không thấy mô tả giao dịch cá nhân.
+
+**Test cross-user tối thiểu**
+
+1. User A gọi `GET transactions.php` và không nhận transaction của User B.
+2. User A sửa/xóa transaction ID thuộc User B → 403/404.
+3. User A dùng wallet/tag/category thuộc User B → 403/404.
+4. User A xem invoice file của User B → 404.
+5. User A sửa/xóa recurring/budget/goal của User B → 403/404.
+6. User A feedback anomaly alert của User B → 403/404.
+7. User A export dữ liệu và chỉ nhận dữ liệu của chính mình.
+8. User A import CSV và dữ liệu được gắn đúng user A.
+9. Admin dashboard không trả mô tả hoặc tên category cá nhân.
+10. User thường gọi mọi action admin → 403.
+
+**Cổng xác nhận Giai đoạn 2A**
+
+- [x] Review permission và ownership tĩnh đã hoàn thành.
+- [x] Không phát hiện lỗ hổng ownership rõ ràng ở review tĩnh.
+- [x] Live cross-user test đã chạy.
+- [x] Live admin/user matrix đã chạy.
+- [ ] Chưa sửa production code ở Giai đoạn 2A.
+
+**Tiêu chí hoàn thành**
+
+- User A không thể đọc/sửa/xóa dữ liệu User B.
+- Admin không thể xem mô tả giao dịch cá nhân.
+- API trả 401/403 đúng.
+- Không có endpoint nhận `user_id` từ request.
+
+#### Giai đoạn 2B — Live cross-user / admin-user matrix
+
+**Trạng thái:** PASS; không phát hiện lỗ hổng ownership trong phạm vi test.
+
+**Môi trường test**
+
+- Nhánh: `ui-redesign`
+- PHP built-in server: `127.0.0.1:8091`
+- MySQL PDO: kết nối thành công
+- Database được seed bằng `php database/seed.php`
+- Test script: `tests/authorization_live_test.php`
+
+**Luồng đã test**
+
+| Luồng | Kết quả |
+|---|---|
+| User A không nhận transaction của User B | PASS |
+| User A sửa transaction User B | PASS — 404 |
+| Export User A không chứa mô tả transaction User B | PASS |
+| User A xem invoice User B | PASS — 404 |
+| User A feedback anomaly User B | PASS — 404 |
+| User A sửa wallet User B | PASS — 404 |
+| User A sửa category User B | PASS — 403/404 |
+| User A sửa tag User B | PASS — 404 |
+| User A sửa recurring User B | PASS — 404 |
+| User A sửa budget User B | PASS — 404 |
+| User A sửa goal User B | PASS — 404 |
+| Admin gọi admin summary | PASS — 200 |
+| User thường gọi admin summary | PASS — 403 |
+| Admin summary không chứa mô tả transaction test | PASS |
+
+**Fixture và cleanup**
+
+- Test tạo transaction, category, tag, recurring, budget và goal riêng cho User B.
+- Mô tả transaction test là duy nhất để tránh false-positive với dữ liệu seed.
+- Test tự cleanup tài nguyên đã tạo.
+- Query cleanup sau test xác nhận:
+  - transaction test: 0
+  - category test: 0
+  - tag test: 0
+  - recurring test: 0
+  - budget test: 0
+  - goal test: 0
+
+**Kiểm tra**
+
+- `php tests/authorization_live_test.php`: PASS
+- `php -l tests/authorization_live_test.php`: PASS
+- PHP syntax toàn project: 20/20 pass
+- Python regression: 16/16 pass
+- `git diff --check`: PASS
+
+**Cổng xác nhận Giai đoạn 2B**
+
+- [x] Live cross-user test đã pass.
+- [x] Live admin/user matrix đã pass.
+- [x] Không phát hiện lỗ hổng ownership trong phạm vi test.
+- [x] Test cleanup đã xác minh.
+- [ ] Chưa test session timeout bằng DB thật — thuộc Giai đoạn 1.
+- [ ] Chưa test CSRF login/register — thuộc Giai đoạn 1.
+- [ ] Chưa sửa production code ở Giai đoạn 2B.
+
+### Giai đoạn 3 — Data integrity và logic tài chính
+
+**Mục tiêu**
+
+- Sửa lỗi làm sai số dư hoặc mất dữ liệu.
+
+**Việc cần làm**
+
+- Kiểm tra số dư ví trước khi transfer.
+- Dùng transaction + row lock cho transfer.
+- Chặn xóa category đang dùng.
+- Xử lý archive thay vì cascade xóa dữ liệu.
+- Chuyển mutation khỏi GET sang POST hoặc job.
+- Giới hạn số tiền nhất quán ở mọi API.
+- Kiểm tra duplicate/fingerprint.
+
+#### Giai đoạn 3A — Tính toàn vẹn chuyển tiền
+
+**Trạng thái:** PASS; chưa sửa category/budget hoặc mutation GET.
+
+**Thay đổi**
+
+- `api/transfer.php` bắt đầu transaction trước khi đọc ví.
+- Khóa hai ví bằng `SELECT ... FOR UPDATE` theo thứ tự `wallet_id`.
+- Tính số dư nguồn từ:
+  - opening balance
+  - tổng Thu
+  - trừ Chi và Transfer gửi
+  - cộng Transfer nhận
+- Nếu số dư nguồn không đủ, rollback và trả 400 kèm `available_balance`.
+- Nếu ví không tồn tại hoặc không thuộc user, rollback và trả 403.
+- Insert transaction chỉ chạy sau khi số dư được xác nhận.
+- PDOException rollback rồi rethrow để exception handler xử lý.
+
+**Test live**
+
+| Luồng | Kết quả |
+|---|---|
+| Transfer 1001 từ ví có 1000 | PASS — 400, `available_balance = 1000` |
+| Hai transfer 600 đồng thời từ ví có 1000 | PASS — 1 request 201, 1 request 400 |
+| Số dư nguồn sau concurrent transfer | PASS — còn 400 |
+| Cleanup test user | PASS — user/wallet/transaction test bị xóa |
+
+**Kiểm tra**
+
+- `php tests/transfer_live_test.php`: PASS
+- `php -l api/transfer.php`: PASS
+- `php -l tests/transfer_live_test.php`: PASS
+- PHP syntax toàn project: 21/21 pass
+- Python regression: 16/16 pass
+- `git diff --check`: PASS
+
+**Cổng xác nhận Giai đoạn 3A**
+
+- [x] Không tạo transfer khi số dư nguồn không đủ.
+- [x] Concurrent transfer không làm số dư âm.
+- [x] Lock ví theo thứ tự để giảm deadlock.
+- [x] Test cleanup xác minh.
+- [ ] Chưa test transaction add/delete concurrent với transfer.
+- [ ] Chưa sửa category/budget cascade.
+- [ ] Chưa chuyển mutation khỏi GET.
+
+**Tiêu chí hoàn thành**
+
+- Không tạo số dư âm.
+- Concurrent transfer không làm sai số dư.
+- Không xóa nhầm budget hoặc lịch sử.
+- GET không thay đổi CSDL.
+- Số tiền vượt giới hạn trả 400 rõ ràng.
+
+### Giai đoạn 4 — UI/UX và frontend reliability
+
+**Mục tiêu**
+
+- Giảm tải không cần thiết và tăng độ tin cậy giao diện.
+
+**Việc cần làm**
+
+- Tách refresh theo phần bị thay đổi.
+- Giảm API call sau thao tác nhỏ.
+- Thêm test frontend cho event, modal và request.
+- Chuẩn hóa error/loading.
+- Xử lý logout failure rõ ràng.
+- Tách `dashboard.js` thành modules nếu cần.
+- Chạy visual test mobile/tablet/desktop.
+
+**Tiêu chí hoàn thành**
+
+- Một thao tác chỉ reload dữ liệu liên quan.
+- Không double-submit.
+- Network failure hiển thị trạng thái rõ ràng.
+- Không có lỗi DOM khi đổi section/modal.
+- Responsive pass trên browser thật.
+
+### Giai đoạn 5 — ML/OCR và nghiệp vụ nâng cao
+
+**Mục tiêu**
+
+- Cải thiện độ tin cậy thuật toán và luồng recurring.
+
+**Việc cần làm**
+
+- Mở rộng test OCR với nhiều định dạng tiền/ngày.
+- Test PDF nhiều trang và ảnh chất lượng thấp.
+- Kiểm chứng ML trên dữ liệu thật.
+- Tách model evaluation theo class imbalance.
+- Thêm recurring execution/job.
+- Xác định cách ghi nhận giao dịch định kỳ.
+- Thêm pagination và filter theo ngày.
+
+**Tiêu chí hoàn thành**
+
+- OCR test có tập fixture rõ ràng.
+- ML metrics không bị thổi phồng.
+- Recurring có luồng ghi nhận có kiểm soát.
+- Pagination không làm mất dữ liệu.
+
+### Giai đoạn 6 — Backup, restore và vận hành
+
+**Mục tiêu**
+
+- Có khả năng phục hồi dữ liệu và deploy an toàn.
+
+**Việc cần làm**
+
+- Script backup MySQL.
+- Script restore.
+- Retention policy.
+- Scheduler/cron.
+- Backup verification.
+- Restore drill trên DB tạm.
+- Production config checklist.
+- Không dùng demo credentials.
+
+**Tiêu chí hoàn thành**
+
+- Backup chạy tự động.
+- Restore được test trên DB tạm.
+- Có log backup/restore.
+- Có rollback plan.
+- Production không chứa seed/demo credentials.
+
+### Giai đoạn 7 — Regression, E2E và release
+
+**Mục tiêu**
+
+- Xác nhận toàn bộ hệ thống trước release.
+
+**Việc cần làm**
+
+- Chạy PHP syntax.
+- Chạy Python tests.
+- Chạy live MySQL integration.
+- Chạy browser E2E.
+- Test cross-user, CSRF, session timeout.
+- Test upload/import/export.
+- Test responsive và accessibility cơ bản.
+- Chạy security smoke test.
+- Cập nhật tài liệu release.
+
+**Tiêu chí hoàn thành**
+
+- Không có regression ở luồng chính.
+- Không có lỗi PHP/Python.
+- Không có lỗ hổng ownership/CSRF/session rõ ràng.
+- Live DB và browser test pass.
+- Có release checklist.
+
+## 8. Thứ tự thực hiện đề xuất
+
+1. Giai đoạn 0 — baseline/test matrix
+2. Giai đoạn 1 — session/public-auth security
+3. Giai đoạn 2 — authorization/data isolation
+4. Giai đoạn 3 — data integrity
+5. Giai đoạn 4 — UI reliability
+6. Giai đoạn 5 — ML/OCR/recurring
+7. Giai đoạn 6 — backup/restore
+8. Giai đoạn 7 — regression/E2E/release
+
+Không nên sửa giai đoạn sau khi giai đoạn trước chưa pass. Mỗi giai đoạn cần có:
+
+- Danh sách file thay đổi.
+- Test case mới.
+- Kết quả test.
+- Rủi ro còn lại.
+- Xác nhận trước khi tiếp tục.
+
+## 9. Quyết định hiện tại
+
+- Các báo cáo đánh giá cũ đã được loại bỏ.
+- Chỉ còn một báo cáo đánh giá hiện hành.
+- `docs/UI_REDESIGN_LOG.md` được giữ lại vì đây là log thiết kế, không phải báo cáo đánh giá.
+- Chưa sửa code trong lượt này.
+- Chờ lệnh tiếp theo để bắt đầu từng giai đoạn theo thứ tự đã chốt.

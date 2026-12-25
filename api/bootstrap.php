@@ -10,6 +10,10 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 header('Cache-Control: no-store');
 
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/session_policy.php';
+
+$sessionIdleTimeoutSeconds = session_timeout_seconds('SESSION_IDLE_TIMEOUT_SECONDS', 1800);
+$sessionAbsoluteTimeoutSeconds = session_timeout_seconds('SESSION_ABSOLUTE_TIMEOUT_SECONDS', 28800);
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     $isHttps = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
@@ -88,9 +92,49 @@ function user_has_permission(array $user, string $permission): bool
 
 function current_user(): ?array
 {
+    global $sessionIdleTimeoutSeconds, $sessionAbsoluteTimeoutSeconds;
+    $timeoutReason = session_timeout_status(
+        $_SESSION,
+        time(),
+        $sessionIdleTimeoutSeconds,
+        $sessionAbsoluteTimeoutSeconds
+    );
+    if ($timeoutReason !== null) {
+        invalidate_session();
+        return null;
+    }
     return isset($_SESSION['user']) && is_array($_SESSION['user'])
         ? $_SESSION['user']
         : null;
+}
+
+function clear_session_cookie(): void
+{
+    if (!ini_get('session.use_cookies')) {
+        return;
+    }
+    $params = session_get_cookie_params();
+    setcookie(
+        session_name(),
+        '',
+        [
+            'expires' => time() - 42000,
+            'path' => $params['path'],
+            'domain' => $params['domain'],
+            'secure' => $params['secure'],
+            'httponly' => $params['httponly'],
+            'samesite' => $params['samesite'] ?? 'Lax',
+        ]
+    );
+}
+
+function invalidate_session(): void
+{
+    $_SESSION = [];
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
+    clear_session_cookie();
 }
 
 function require_authenticated_user(bool $checkCsrf = true): array
@@ -123,6 +167,7 @@ function require_authenticated_user(bool $checkCsrf = true): array
     if ($checkCsrf) {
         verify_csrf_token();
     }
+    session_touch($_SESSION, time());
     if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();
     }

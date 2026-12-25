@@ -35,23 +35,7 @@ if ($method === 'POST' && $action === 'logout') {
         verify_csrf_token();
         audit_log($pdo, (int)$user['id'], 'logout', 'user', (string)$user['id']);
     }
-    $_SESSION = [];
-    if (ini_get('session.use_cookies')) {
-        $params = session_get_cookie_params();
-        setcookie(
-            session_name(),
-            '',
-            [
-                'expires' => time() - 42000,
-                'path' => $params['path'],
-                'domain' => $params['domain'],
-                'secure' => $params['secure'],
-                'httponly' => $params['httponly'],
-                'samesite' => $params['samesite'] ?? 'Lax',
-            ]
-        );
-    }
-    session_destroy();
+    invalidate_session();
     json_response(['success' => true]);
 }
 
@@ -107,6 +91,7 @@ if ($method === 'POST' && $action === 'login') {
         'email' => $user['email'],
         'role' => $user['role'],
     ];
+    session_mark_authenticated($_SESSION, time());
     $token = csrf_token(true);
     $pdo->prepare('UPDATE users SET last_login_at = NOW() WHERE user_id = ?')->execute([$user['user_id']]);
     audit_log($pdo, (int)$user['user_id'], 'login', 'user', (string)$user['user_id']);
