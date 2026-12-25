@@ -204,28 +204,55 @@ try {
     $anomalyModel = (int)$pdo->query("SELECT model_id FROM ml_models WHERE model_type='anomaly' AND status='active' LIMIT 1")->fetchColumn();
     $insertForecast = $pdo->prepare(
         'INSERT INTO expense_forecasts(user_id,model_id,forecast_month,forecast_scope,layer,category_id,item_name,predicted_amount,min_amount,max_amount,confidence,basis,expected_date)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)'
+         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?
+         WHERE NOT EXISTS (
+           SELECT 1 FROM expense_forecasts
+           WHERE user_id=? AND forecast_month=? AND forecast_scope=? AND layer=? AND item_name=?
+         )'
     );
     $insertInvoice = $pdo->prepare(
         'INSERT INTO invoices(user_id,matched_tx_id,vendor_name,invoice_date,total_amount,ocr_confidence,similarity_score,status,file_path)
-         VALUES(?,?,?,?,?,?,?,?,?)'
+         SELECT ?,?,?,?,?,?,?,?,?
+         WHERE NOT EXISTS (
+           SELECT 1 FROM invoices WHERE user_id=? AND file_path=?
+         )'
     );
     $insertAlert = $pdo->prepare(
         'INSERT INTO anomaly_alerts(user_id,transaction_id,model_id,score,confidence,reason,feedback)
          VALUES(?,?,?,?,?,?,?)
          ON DUPLICATE KEY UPDATE score=VALUES(score), confidence=VALUES(confidence)'
     );
+    $invoiceUploadDir = __DIR__ . '/../uploads/invoices';
+    if (!is_dir($invoiceUploadDir)) {
+        mkdir($invoiceUploadDir, 0750, true);
+    }
+    // 1x1 JPEG tối giản hợp lệ để tài khoản demo bấm "Xem" hóa đơn mẫu không bị lỗi 404
+    $sampleJpeg = base64_decode(
+        '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////'
+        . 'wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='
+    );
+    foreach (['demo.jpg', 'duplicate.jpg', 'error.jpg'] as $sampleFile) {
+        $samplePath = $invoiceUploadDir . '/' . $sampleFile;
+        if (!is_file($samplePath) && $sampleJpeg !== false) {
+            file_put_contents($samplePath, $sampleJpeg);
+        }
+    }
+
+    $markTxMatched = $pdo->prepare("UPDATE transactions SET reconcile_status='Matched' WHERE transaction_id=? AND user_id=?");
     foreach ($profiles as $email => $profile) {
         $uid = $userIds[$email];
         $monthText = $now->format('Y-m');
-        $insertForecast->execute([$uid,$forecastModel,$monthText,'next_month','fixed',$categoryIds['Nhà ở'],'Tiền nhà', $profile['rent'],$profile['rent']*0.95,$profile['rent']*1.05,0.95,'Lịch định kỳ',$now->modify('+5 days')->format('Y-m-d')]);
-        $insertForecast->execute([$uid,$forecastModel,$monthText,'next_month','variable',$categoryIds['Ăn uống'],'Ăn uống', $profile['food'],$profile['food']*0.8,$profile['food']*1.2,0.72,'Xu hướng 6 tháng',null]);
-        $insertForecast->execute([$uid,$forecastModel,$monthText,'next_month','seasonal',$categoryIds['Mua sắm'],'Mua sắm mùa vụ', 1500000,1200000,1800000,0.45,'So sánh cùng kỳ năm trước',null]);
+        $insertForecast->execute([$uid,$forecastModel,$monthText,'next_month','fixed',$categoryIds['Nhà ở'],'Tiền nhà', $profile['rent'],$profile['rent']*0.95,$profile['rent']*1.05,0.95,'Lịch định kỳ',$now->modify('+5 days')->format('Y-m-d'), $uid,$monthText,'next_month','fixed','Tiền nhà']);
+        $insertForecast->execute([$uid,$forecastModel,$monthText,'next_month','variable',$categoryIds['Ăn uống'],'Ăn uống', $profile['food'],$profile['food']*0.8,$profile['food']*1.2,0.72,'Xu hướng 6 tháng',null, $uid,$monthText,'next_month','variable','Ăn uống']);
+        $insertForecast->execute([$uid,$forecastModel,$monthText,'next_month','seasonal',$categoryIds['Mua sắm'],'Mua sắm mùa vụ', 1500000,1200000,1800000,0.45,'So sánh cùng kỳ năm trước',null, $uid,$monthText,'next_month','seasonal','Mua sắm mùa vụ']);
 
         $matchedTx = (int)$pdo->query("SELECT transaction_id FROM transactions WHERE user_id={$uid} AND description='Chi mua sắm bất thường' LIMIT 1")->fetchColumn();
-        $insertInvoice->execute([$uid,$matchedTx ?: null,'Siêu thị VN',$now->modify('-2 days')->format('Y-m-d'),9000000,0.92,0.88,'Matched','uploads/invoices/demo.jpg']);
-        $insertInvoice->execute([$uid,null,'Siêu thị VN',$now->modify('-2 days')->format('Y-m-d'),9000000,0.70,0.50,'Unmatched','uploads/invoices/duplicate.jpg']);
-        $insertInvoice->execute([$uid,null,'Hóa đơn lỗi thử nghiệm',$now->modify('-1 day')->format('Y-m-d'),0,0.21,0.10,'Unmatched','uploads/invoices/error.jpg']);
+        $insertInvoice->execute([$uid,$matchedTx ?: null,'Siêu thị VN',$now->modify('-2 days')->format('Y-m-d'),9000000,0.92,0.88,$matchedTx ? 'Matched' : 'Unmatched','uploads/invoices/demo.jpg', $uid,'uploads/invoices/demo.jpg']);
+        if ($matchedTx) {
+            $markTxMatched->execute([$matchedTx, $uid]);
+        }
+        $insertInvoice->execute([$uid,null,'Siêu thị VN',$now->modify('-2 days')->format('Y-m-d'),9000000,0.70,0.50,'Unmatched','uploads/invoices/duplicate.jpg', $uid,'uploads/invoices/duplicate.jpg']);
+        $insertInvoice->execute([$uid,null,'Hóa đơn lỗi thử nghiệm',$now->modify('-1 day')->format('Y-m-d'),0,0.21,0.10,'Unmatched','uploads/invoices/error.jpg', $uid,'uploads/invoices/error.jpg']);
 
         if ($matchedTx) {
             $insertAlert->execute([$uid,$matchedTx,$anomalyModel,4.2,0.84,'Số tiền cao bất thường trong danh mục Mua sắm','pending']);
@@ -233,16 +260,26 @@ try {
     }
 
     $insertError = $pdo->prepare(
-        'INSERT INTO system_error_logs(user_id,severity,source,message,context) VALUES(?,?,?,?,?)'
+        "INSERT INTO system_error_logs(user_id,severity,source,message,context)
+         SELECT ?,?,?,?,?
+         WHERE NOT EXISTS (
+           SELECT 1 FROM system_error_logs WHERE user_id=? AND source=? AND message=?
+         )"
     );
     foreach ($profiles as $email => $profile) {
         $uid = $userIds[$email];
-        $insertError->execute([$uid,'warning','import_csv','Bỏ qua dòng thiếu mô tả',json_encode(['line'=>3])]);
+        $insertError->execute([$uid,'warning','import_csv','Bỏ qua dòng thiếu mô tả',json_encode(['line'=>3]), $uid,'import_csv','Bỏ qua dòng thiếu mô tả']);
     }
 
-    $insertAudit = $pdo->prepare('INSERT INTO audit_logs(user_id,action,entity_type,entity_id,details,ip_address) VALUES(?,?,?,?,?,?)');
+    $insertAudit = $pdo->prepare(
+        "INSERT INTO audit_logs(user_id,action,entity_type,entity_id,details,ip_address)
+         SELECT ?,?,?,?,?,?
+         WHERE NOT EXISTS (
+           SELECT 1 FROM audit_logs WHERE user_id=? AND action='seed' AND entity_type='system' AND entity_id='demo'
+         )"
+    );
     foreach ($userIds as $email => $uid) {
-        $insertAudit->execute([$uid,'seed','system','demo',json_encode(['email'=>$email],JSON_UNESCAPED_UNICODE),'127.0.0.1']);
+        $insertAudit->execute([$uid,'seed','system','demo',json_encode(['email'=>$email],JSON_UNESCAPED_UNICODE),'127.0.0.1', $uid]);
     }
 
     $pdo->commit();

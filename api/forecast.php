@@ -17,13 +17,34 @@ if (!is_string($month) || !is_valid_month($month)) {
 }
 $selected = DateTimeImmutable::createFromFormat('!Y-m', $month);
 
-function add_frequency(DateTimeImmutable $date, string $frequency): DateTimeImmutable
+function add_months_clamped(DateTimeImmutable $anchor, int $monthsToAdd): DateTimeImmutable
 {
+    $anchorYear = (int)$anchor->format('Y');
+    $anchorMonth = (int)$anchor->format('n');
+    $anchorDay = (int)$anchor->format('j');
+
+    $totalMonths = ($anchorYear * 12 + ($anchorMonth - 1)) + $monthsToAdd;
+    $targetYear = intdiv($totalMonths, 12);
+    $targetMonth = ($totalMonths % 12) + 1;
+    if ($targetMonth <= 0) {
+        $targetMonth += 12;
+        $targetYear -= 1;
+    }
+    $daysInTargetMonth = (int)(new DateTimeImmutable(sprintf('%04d-%02d-01', $targetYear, $targetMonth)))->format('t');
+    $targetDay = min($anchorDay, $daysInTargetMonth);
+    return new DateTimeImmutable(sprintf('%04d-%02d-%02d', $targetYear, $targetMonth, $targetDay));
+}
+
+function occurrence_at_step(DateTimeImmutable $anchor, string $frequency, int $step): DateTimeImmutable
+{
+    if ($step <= 0) {
+        return $anchor;
+    }
     return match ($frequency) {
-        'weekly' => $date->modify('+7 days'),
-        'quarterly' => $date->modify('+3 months'),
-        'yearly' => $date->modify('+1 year'),
-        default => $date->modify('+1 month'),
+        'weekly' => $anchor->modify('+' . ($step * 7) . ' days'),
+        'quarterly' => add_months_clamped($anchor, $step * 3),
+        'yearly' => add_months_clamped($anchor, $step * 12),
+        default => add_months_clamped($anchor, $step),
     };
 }
 
@@ -32,23 +53,51 @@ function occurrences(array $rule, DateTimeImmutable $start, DateTimeImmutable $e
     if ($start > $end) {
         return [];
     }
-    $next = new DateTimeImmutable($rule['next_run_date']);
-    $endDate = $rule['end_date'] ? new DateTimeImmutable($rule['end_date']) : null;
-    if ($endDate && $next > $endDate) {
+    $anchor = new DateTimeImmutable($rule['next_run_date']);
+    $frequency = (string)($rule['frequency'] ?? 'monthly');
+    $endDate = !empty($rule['end_date']) ? new DateTimeImmutable($rule['end_date']) : null;
+    if ($endDate && $anchor > $endDate) {
         return [];
     }
-    while ($next < $start) {
-        $next = add_frequency($next, $rule['frequency']);
+
+    $step = 0;
+    if ($anchor < $start) {
+        if ($frequency === 'weekly') {
+            $daysDiff = (int)$anchor->diff($start)->days;
+            $step = intdiv($daysDiff, 7);
+        } elseif ($frequency === 'yearly') {
+            $step = max(0, ((int)$start->format('Y') - (int)$anchor->format('Y')) - 1);
+        } else {
+            $monthsDiff = ((int)$start->format('Y') - (int)$anchor->format('Y')) * 12
+                + ((int)$start->format('n') - (int)$anchor->format('n'));
+            $step = $frequency === 'quarterly'
+                ? max(0, intdiv($monthsDiff, 3) - 1)
+                : max(0, $monthsDiff - 1);
+        }
+    }
+
+    $next = occurrence_at_step($anchor, $frequency, $step);
+    $guard = 0;
+    while ($next < $start && $guard < 16) {
+        $step++;
+        $next = occurrence_at_step($anchor, $frequency, $step);
         if ($endDate && $next > $endDate) {
             return [];
         }
+        $guard++;
     }
+
     $dates = [];
-    while ($next <= $end) {
-        if (!$endDate || $next <= $endDate) {
+    $maxOccurrences = 64;
+    while ($next <= $end && count($dates) < $maxOccurrences) {
+        if ($endDate && $next > $endDate) {
+            break;
+        }
+        if ($next >= $start) {
             $dates[] = $next;
         }
-        $next = add_frequency($next, $rule['frequency']);
+        $step++;
+        $next = occurrence_at_step($anchor, $frequency, $step);
     }
     return $dates;
 }
@@ -169,7 +218,10 @@ $spentStmt = $pdo->prepare(
 );
 $spentStmt->execute([$userId, $thisStart, $selected->modify('+1 month')->format('Y-m-01')]);
 $alreadySpent = 0.0;
+$spentByCategory = [];
 foreach ($spentStmt->fetchAll() as $row) {
+    $catKey = $row['category_id'] === null ? 0 : (int)$row['category_id'];
+    $spentByCategory[$catKey] = ($spentByCategory[$catKey] ?? 0.0) + (float)$row['amount'];
     $alreadySpent += (float)$row['amount'];
 }
 
@@ -293,9 +345,35 @@ foreach ($monthlyByCategory as $categoryId => $values) {
 $remainingExpected = array_sum(array_column($fixedThis, 'amount')) + array_sum(array_column($variableThis, 'amount'));
 $currentExpected = $alreadySpent + $remainingExpected;
 
-$budgetStmt = $pdo->prepare('SELECT COALESCE(SUM(limit_amount), 0) FROM budgets WHERE user_id = ? AND month_year = ?');
-$budgetStmt->execute([$userId, $month]);
-$budget = (float)$budgetStmt->fetchColumn();
+$remainingByCategory = [];
+foreach (array_merge($fixedThis, $variableThis) as $item) {
+    $catKey = (int)($item['category_id'] ?? 0);
+    $remainingByCategory[$catKey] = ($remainingByCategory[$catKey] ?? 0.0) + (float)$item['amount'];
+}
+
+$budgetRowsStmt = $pdo->prepare('SELECT category_id, limit_amount FROM budgets WHERE user_id = ? AND month_year = ?');
+$budgetRowsStmt->execute([$userId, $month]);
+$budgetRows = $budgetRowsStmt->fetchAll();
+$budget = 0.0;
+$budgetedExpected = 0.0;
+$anyCategoryExceeded = false;
+$anyCategoryNearLimit = false;
+foreach ($budgetRows as $bRow) {
+    $bCatId = (int)$bRow['category_id'];
+    $bLimit = (float)$bRow['limit_amount'];
+    $catExpected = ($spentByCategory[$bCatId] ?? 0.0) + ($remainingByCategory[$bCatId] ?? 0.0);
+    $budget += $bLimit;
+    $budgetedExpected += $catExpected;
+    if ($bLimit > 0) {
+        if ($catExpected > $bLimit) {
+            $anyCategoryExceeded = true;
+        } elseif ($catExpected >= $bLimit * 0.85) {
+            $anyCategoryNearLimit = true;
+        }
+    } elseif ($catExpected > 0) {
+        $anyCategoryExceeded = true;
+    }
+}
 
 $incomeStmt = $pdo->prepare(
     "SELECT COALESCE(SUM(amount), 0) FROM transactions
@@ -306,12 +384,20 @@ $incomeStmt->execute([$userId, $thisStart, $selected->modify('+1 month')->format
 $income = (float)$incomeStmt->fetchColumn();
 
 $limit = $budget > 0 ? $budget : $income;
-if ($limit <= 0) {
+if ($budgetRows) {
+    if ($anyCategoryExceeded || ($budget > 0 && $budgetedExpected > $budget)) {
+        $status = 'Vượt ngân sách';
+    } elseif ($anyCategoryNearLimit || ($budget > 0 && $budgetedExpected >= $budget * 0.85)) {
+        $status = 'Sắp vượt';
+    } else {
+        $status = 'An toàn';
+    }
+} elseif ($income <= 0) {
     $status = 'Chưa thiết lập hạn mức';
-} elseif ($currentExpected > $limit) {
-    $status = 'Vượt ngân sách';
-} elseif ($currentExpected >= $limit * 0.85) {
-    $status = 'Sắp vượt';
+} elseif ($currentExpected > $income) {
+    $status = 'Vượt thu nhập';
+} elseif ($currentExpected >= $income * 0.85) {
+    $status = 'Sắp vượt thu nhập';
 } else {
     $status = 'An toàn';
 }

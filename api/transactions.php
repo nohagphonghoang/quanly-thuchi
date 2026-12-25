@@ -7,7 +7,7 @@ $user = require_permission('finance.transactions');
 $userId = (int)$user['id'];
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-function resolve_user_wallet(PDO $pdo, int $userId, mixed $rawWalletId): ?int
+function resolve_user_wallet(PDO $pdo, int $userId, mixed $rawWalletId, ?int $allowExistingWalletId = null): ?int
 {
     if ($rawWalletId === null || $rawWalletId === '') {
         $defaultStmt = $pdo->prepare(
@@ -21,7 +21,11 @@ function resolve_user_wallet(PDO $pdo, int $userId, mixed $rawWalletId): ?int
     if (!$walletId || $walletId < 1) {
         json_response(['error' => 'Mã ví không hợp lệ.'], 400);
     }
-    $check = $pdo->prepare('SELECT wallet_id FROM wallets WHERE wallet_id = ? AND user_id = ? AND is_active = TRUE');
+    if ($allowExistingWalletId !== null && (int)$walletId === $allowExistingWalletId) {
+        $check = $pdo->prepare('SELECT wallet_id FROM wallets WHERE wallet_id = ? AND user_id = ?');
+    } else {
+        $check = $pdo->prepare('SELECT wallet_id FROM wallets WHERE wallet_id = ? AND user_id = ? AND is_active = TRUE');
+    }
     $check->execute([$walletId, $userId]);
     if (!$check->fetchColumn()) {
         json_response(['error' => 'Ví không tồn tại hoặc không thuộc tài khoản của bạn.'], 403);
@@ -159,7 +163,7 @@ if ($method === 'GET') {
 
     $invoiceStmt = $pdo->prepare(
         'SELECT i.invoice_id, i.matched_tx_id, i.vendor_name, i.invoice_date, i.total_amount,
-                i.ocr_confidence, i.similarity_score, i.status,
+                i.ocr_confidence, i.similarity_score, i.status, i.file_path,
                 mt.transaction_date AS matched_tx_date,
                 mt.amount AS matched_tx_amount,
                 mt.description AS matched_tx_description
@@ -170,6 +174,21 @@ if ($method === 'GET') {
          LIMIT 100'
     );
     $invoiceStmt->execute([$userId]);
+    $invoiceBaseDir = realpath(__DIR__ . '/../uploads/invoices');
+    $invoices = [];
+    foreach ($invoiceStmt->fetchAll() as $invRow) {
+        $storedName = basename((string)($invRow['file_path'] ?? ''));
+        $hasFile = false;
+        if ($invoiceBaseDir !== false && $storedName !== '' && $storedName !== '.' && $storedName !== '..') {
+            $targetPath = realpath($invoiceBaseDir . DIRECTORY_SEPARATOR . $storedName);
+            $hasFile = $targetPath !== false
+                && str_starts_with($targetPath, $invoiceBaseDir . DIRECTORY_SEPARATOR)
+                && is_file($targetPath);
+        }
+        unset($invRow['file_path']);
+        $invRow['has_file'] = $hasFile;
+        $invoices[] = $invRow;
+    }
 
     $candidateStmt = $pdo->prepare(
         "SELECT t.transaction_id, t.transaction_date, t.amount, t.description,
@@ -178,6 +197,9 @@ if ($method === 'GET') {
          LEFT JOIN categories c ON c.category_id = t.category_id
          WHERE t.user_id = ? AND t.transaction_type = 'Chi'
            AND t.reconcile_status <> 'Matched'
+           AND NOT EXISTS (
+             SELECT 1 FROM invoices i WHERE i.matched_tx_id = t.transaction_id
+           )
          ORDER BY t.transaction_date DESC, t.transaction_id DESC
          LIMIT 200"
     );
@@ -185,7 +207,7 @@ if ($method === 'GET') {
 
     json_response([
         'transactions' => $transactions,
-        'invoices' => $invoiceStmt->fetchAll(),
+        'invoices' => $invoices,
         'reconcile_candidates' => $candidateStmt->fetchAll(),
     ]);
 }
@@ -294,9 +316,10 @@ if ($method === 'POST') {
             json_response(['error' => 'Không thể chuyển đổi giao dịch chuyển tiền nội bộ thành Thu/Chi. Hãy xóa và tạo lại nếu cần.'], 400);
         }
 
+        $existingWalletId = $existing['wallet_id'] === null ? null : (int)$existing['wallet_id'];
         $walletId = array_key_exists('wallet_id', $input)
-            ? resolve_user_wallet($pdo, $userId, $input['wallet_id'])
-            : ($existing['wallet_id'] === null ? null : (int)$existing['wallet_id']);
+            ? resolve_user_wallet($pdo, $userId, $input['wallet_id'], $existingWalletId)
+            : $existingWalletId;
 
         $categoryResult = category_result_for($pdo, $userId, $category, $type, $description);
 
@@ -308,6 +331,13 @@ if ($method === 'POST') {
             )->execute([$transactionId, $userId]);
             $pdo->prepare(
                 "UPDATE transactions SET reconcile_status = 'Unmatched' WHERE transaction_id = ? AND user_id = ?"
+            )->execute([$transactionId, $userId]);
+            $pdo->prepare(
+                'DELETE FROM anomaly_alerts WHERE transaction_id = ? AND user_id = ?'
+            )->execute([$transactionId, $userId]);
+        } else {
+            $pdo->prepare(
+                "DELETE FROM anomaly_alerts WHERE transaction_id = ? AND user_id = ? AND feedback = 'pending'"
             )->execute([$transactionId, $userId]);
         }
         $stmt = $pdo->prepare(

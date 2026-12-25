@@ -37,6 +37,21 @@ class FinanceMlTests(unittest.TestCase):
         self.assertEqual(food["category"], "Ăn uống")
         self.assertEqual(travel["category"], "Đi lại")
 
+    def test_returns_default_category_when_no_meaningful_tokens(self):
+        history = [
+            {"description": "Ăn trưa quán cơm", "category": "Ăn uống"},
+            {"description": "Ăn tối phở", "category": "Ăn uống"},
+            {"description": "Đổ xăng", "category": "Đi lại"},
+        ]
+
+        short_res = classify_category("A B", history)
+        numeric_res = classify_category("2026 12 01", history)
+
+        self.assertEqual(short_res["category"], "Khác")
+        self.assertEqual(short_res["confidence"], 0.0)
+        self.assertEqual(numeric_res["category"], "Khác")
+        self.assertEqual(numeric_res["confidence"], 0.0)
+
     def test_evaluate_deduplicates_identical_category_samples(self):
         repeated = [{"description": "Ăn uống hàng ngày", "category": "Ăn uống"}] * 20
         metrics = evaluate({"model_type": "category", "samples": repeated})
@@ -87,6 +102,7 @@ class FinanceMlTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["transaction_id"], 5)
         self.assertGreater(result[0]["score"], 3.5)
+        self.assertNotIn(",000", result[0]["reason"])
 
     def test_evaluate_computes_real_metrics_for_all_models(self):
         cat_metrics = evaluate({

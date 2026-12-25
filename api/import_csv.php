@@ -101,7 +101,8 @@ try {
         } else {
             $categoryResult = category_result_for($pdo, $userId, $row['category'], $row['type'], $row['description']);
         }
-        $fingerprint = hash('sha256', $row['date'] . '|' . $row['type'] . '|' . $row['amount'] . '|' . mb_strtolower($row['description']));
+        $normalizedAmount = sprintf('%.0f', round((float)$row['amount']));
+        $fingerprint = hash('sha256', $row['date'] . '|' . $row['type'] . '|' . $normalizedAmount . '|' . mb_strtolower($row['description']));
         $insert->execute([
             $userId,
             $categoryResult['category_id'],

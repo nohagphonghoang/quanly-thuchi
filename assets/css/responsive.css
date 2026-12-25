@@ -88,14 +88,18 @@
   }
 }
 
-/* Container >= 680px: 3-column User KPIs (avoids cramped 5-col on 1024-1219px laptops) */
+/* Container >= 680px: Balanced 3+2 User KPIs (avoids orphan blank slot on 1024-1215px laptops) */
 @container workspace (min-width: 680px) {
   .kpi-grid-5 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
-  .kpi-grid-5 > :last-child {
-    grid-column: auto;
+  .kpi-grid-5 > :nth-child(-n+3) {
+    grid-column: span 2;
+  }
+
+  .kpi-grid-5 > :nth-child(n+4) {
+    grid-column: span 3;
   }
 
   .kpi-grid-4 {
@@ -138,6 +142,11 @@
   .kpi-grid-5 {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
+
+  .kpi-grid-5 > :nth-child(-n+3),
+  .kpi-grid-5 > :nth-child(n+4) {
+    grid-column: auto;
+  }
 }
 
 /* Container >= 1060px: Full 6-column Admin KPIs */
@@ -161,6 +170,10 @@
   max-width: 100%;
   padding: 0;
   min-width: 0;
+}
+
+.wallet-grid-empty {
+  grid-column: 1 / -1;
 }
 
 @container workspace (min-width: 520px) {
@@ -316,7 +329,7 @@
 
   .sidebar-link,
   .auth-tab-btn,
-  #toggleLoginPassword,
+  [data-toggle-password],
   .sidebar-footer .btn {
     min-height: var(--touch-min);
   }
@@ -564,6 +577,11 @@
     max-width: 100%;
   }
 
+  .table-mobile-cards tbody tr:not(.table-empty-row) td .goal-progress-cell {
+    align-items: flex-end;
+    min-width: 120px;
+  }
+
   .table-mobile-cards tbody tr:not(.table-empty-row) td .progress {
     width: 120px;
     margin-left: auto;
@@ -647,6 +665,10 @@
   .filter-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reset-filter-label {
+    display: inline;
   }
 
   .filter-select-compact,

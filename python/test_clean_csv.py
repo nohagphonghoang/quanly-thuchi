@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from clean_csv import clean_csv, normalize_type, parse_amount, parse_date
+from clean_csv import clean_csv, normalize_text, normalize_type, parse_amount, parse_date
 
 
 class CleanCsvTests(unittest.TestCase):
@@ -11,12 +11,22 @@ class CleanCsvTests(unittest.TestCase):
         self.assertEqual(normalize_type("Thu"), "Thu")
         self.assertEqual(normalize_type("Chi phí"), "Chi")
         self.assertEqual(parse_date("30/11/2026"), "2026-11-30")
+        self.assertEqual(normalize_text("Đơn giá"), "don_gia")
+        self.assertEqual(normalize_text("Đi lại"), "di_lai")
 
     def test_parses_vnd_grouping_and_decimal_separators(self):
         self.assertEqual(parse_amount("1.234.567 ₫"), 1234567)
         self.assertEqual(parse_amount("1,234 VND"), 1234)
         self.assertEqual(parse_amount("1.234,50"), 1235)
         self.assertEqual(parse_amount("1,234.50"), 1235)
+        self.assertEqual(parse_amount("50.000"), 50000)
+        self.assertEqual(parse_amount("50000.000"), 50000)
+        self.assertEqual(parse_amount("50000.0000"), 50000)
+        self.assertEqual(parse_amount("1,250,000.000"), 1250000)
+        with self.assertRaises(ValueError):
+            parse_amount("100..50")
+        with self.assertRaises(ValueError):
+            parse_amount("100.,50")
 
     def test_cleans_rows_and_reports_invalid_and_duplicate_rows(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -23,7 +23,7 @@ def tokenize(value: str) -> list[str]:
     raw_tokens = re.findall(r"[^\W_]+", value.casefold(), flags=re.UNICODE)
     result: list[str] = []
     for token in raw_tokens:
-        if len(token) <= 1:
+        if len(token) <= 1 or token.isdigit():
             continue
         ascii_token = strip_accents(token)
         if token in STOP_WORDS or ascii_token in STOP_WORDS:
@@ -68,6 +68,12 @@ def _predict_nb(description: str, model: dict[str, Any] | None) -> dict[str, Any
         }
 
     query_tokens = tokenize(description)
+    if not query_tokens:
+        return {
+            "category": "Khác",
+            "confidence": 0.0,
+            "explanation": "Mô tả chưa có từ khóa đủ rõ để phân loại tự động; dùng danh mục Khác.",
+        }
     category_counts: Counter[str] = model["category_counts"]
     category_tokens: defaultdict[str, Counter[str]] = model["category_tokens"]
     total_samples: int = model["total_samples"]
@@ -221,6 +227,7 @@ def detect_anomalies(
             if score < 3.5 or row["amount"] <= median * 1.5:
                 continue
             confidence = min(0.99, score / 5)
+            formatted_median = f"{round(median):,}".replace(",", ".")
             anomalies.append({
                 "transaction_id": row.get("transaction_id"),
                 "description": str(row.get("description", "")),
@@ -230,7 +237,7 @@ def detect_anomalies(
                 "confidence": round(confidence, 4),
                 "reason": (
                     f"Số tiền cao bất thường trong danh mục {category} "
-                    f"(gấp {round(row['amount'] / max(median, 1.0), 1)} lần mức trung vị {round(median):,} đ)."
+                    f"(gấp {round(row['amount'] / max(median, 1.0), 1)} lần mức trung vị {formatted_median} đ)."
                 ),
             })
     return sorted(anomalies, key=lambda item: (item["confidence"], item["score"]), reverse=True)[:10]

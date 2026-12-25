@@ -48,6 +48,7 @@ const appState = {
   tags: [],
   activeSection: '',
   lastDashboardData: null,
+  chartsDirty: false,
   lastChartCompact: window.innerWidth <= 480,
   editingResource: null,
 };
@@ -161,6 +162,12 @@ function showToast(message, type = 'info') {
   timer = setTimeout(removeToast, variant === 'danger' || variant === 'warning' ? 7000 : 4500);
 }
 
+function getModalInstance(modalId) {
+  const modalEl = document.getElementById(modalId);
+  if (!modalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) return null;
+  return bootstrap.Modal.getOrCreateInstance(modalEl);
+}
+
 function confirmAction(message, options = {}) {
   const {
     title = 'Xác nhận thao tác',
@@ -168,39 +175,48 @@ function confirmAction(message, options = {}) {
     confirmVariant = 'danger',
   } = options;
   const modalEl = document.getElementById('confirmModal');
-  if (!modalEl || typeof bootstrap === 'undefined') {
+  if (!modalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) {
     return Promise.resolve(window.confirm(message));
   }
-  document.getElementById('confirmModalTitle').textContent = title;
-  document.getElementById('confirmModalBody').textContent = message;
-  const okBtn = document.getElementById('confirmModalOkBtn');
-  okBtn.textContent = confirmLabel;
-  okBtn.className = `btn btn-${confirmVariant}`;
 
-  return new Promise((resolve) => {
+  const openConfirm = () => new Promise((resolve) => {
+    document.getElementById('confirmModalTitle').textContent = title;
+    document.getElementById('confirmModalBody').textContent = message;
+    const okBtn = document.getElementById('confirmModalOkBtn');
+    okBtn.textContent = confirmLabel;
+    okBtn.className = `btn btn-${confirmVariant}`;
+
     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    let confirmed = false;
     let settled = false;
-    const onConfirm = () => {
+    const finish = (result) => {
       if (settled) return;
       settled = true;
-      cleanup();
-      modal.hide();
-      resolve(true);
-    };
-    const onHidden = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve(false);
-    };
-    const cleanup = () => {
       okBtn.removeEventListener('click', onConfirm);
       modalEl.removeEventListener('hidden.bs.modal', onHidden);
+      resolve(result);
+    };
+    const onConfirm = () => {
+      confirmed = true;
+      modal.hide();
+    };
+    const onHidden = () => {
+      finish(confirmed);
     };
     okBtn.addEventListener('click', onConfirm);
     modalEl.addEventListener('hidden.bs.modal', onHidden);
     modal.show();
   });
+
+  if (modalEl.classList.contains('show')) {
+    return new Promise((resolve) => {
+      modalEl.addEventListener('hidden.bs.modal', () => {
+        openConfirm().then(resolve);
+      }, { once: true });
+      bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    });
+  }
+  return openConfirm();
 }
 
 async function withButtonLoading(btn, loadingText, taskFn) {
@@ -216,20 +232,28 @@ function setAuthAlert(message = '', type = 'danger') {
   renderStructuredAlert(document.getElementById('authAlert'), message, type, false);
 }
 
-function setError(message = '') {
+function setError(message = '', showBanner = false) {
+  if (message && !appState.user && document.getElementById('appPanel')?.hidden) {
+    return;
+  }
   const box = document.getElementById('errorBox');
-  renderStructuredAlert(box, message, 'danger', true);
-  if (message) {
-    renderStructuredAlert(document.getElementById('successBox'), '', 'success', false);
+  if (!message) {
+    renderStructuredAlert(box, '', 'danger', false);
+    return;
+  }
+  renderStructuredAlert(document.getElementById('successBox'), '', 'success', false);
+  if (showBanner) {
+    renderStructuredAlert(box, message, 'danger', true);
+  } else {
+    renderStructuredAlert(box, '', 'danger', false);
     showToast(message, 'danger');
   }
 }
 
 function setSuccess(message = '') {
-  const box = document.getElementById('successBox');
-  renderStructuredAlert(box, message, 'success', true);
+  renderStructuredAlert(document.getElementById('errorBox'), '', 'danger', false);
+  renderStructuredAlert(document.getElementById('successBox'), '', 'success', false);
   if (message) {
-    renderStructuredAlert(document.getElementById('errorBox'), '', 'danger', false);
     showToast(message, 'success');
   }
 }
@@ -346,6 +370,9 @@ async function requestJson(url, options = {}) {
   if (!response.ok) {
     if (response.status === 401 && appState.user) {
       resetUiToLogin('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 'warning');
+      const authError = new Error(payload.error || 'Phiên đăng nhập đã hết hạn.');
+      authError.isAuthExpired = true;
+      throw authError;
     }
     throw new Error(payload.error || `Yêu cầu thất bại (${response.status}).`);
   }
@@ -506,11 +533,45 @@ function switchSection(sectionKey) {
     document.getElementById('topbarTitle').textContent = meta.title;
     document.getElementById('topbarSubtitle').textContent = meta.subtitle;
   }
+  renderStructuredAlert(document.getElementById('errorBox'), '', 'danger', false);
+  renderStructuredAlert(document.getElementById('successBox'), '', 'success', false);
   closeMobileSidebar({ restoreFocus: false });
+
+  if (sectionKey === 'userOverview' && appState.lastDashboardData) {
+    requestAnimationFrame(() => {
+      if (appState.activeSection !== 'userOverview' || !appState.lastDashboardData) return;
+      if (appState.chartsDirty || Object.keys(chartInstances).length === 0) {
+        appState.chartsDirty = false;
+        try {
+          renderCharts(appState.lastDashboardData);
+        } catch (error) {
+          setError(error.message);
+        }
+      } else {
+        Object.values(chartInstances).forEach((chart) => {
+          if (chart && typeof chart.resize === 'function') chart.resize();
+        });
+      }
+    });
+  }
+}
+
+function closeAllOpenModals() {
+  if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+    document.querySelectorAll('.modal.show').forEach((modalEl) => {
+      const instance = bootstrap.Modal.getInstance(modalEl);
+      if (instance) instance.hide();
+    });
+  }
+  document.querySelectorAll('.modal-backdrop').forEach((backdrop) => backdrop.remove());
+  document.body.classList.remove('modal-open');
+  document.body.style.removeProperty('overflow');
+  document.body.style.removeProperty('padding-right');
 }
 
 function resetUiToLogin(message = '', type = 'info') {
   closeMobileSidebar({ restoreFocus: false });
+  closeAllOpenModals();
   appState.user = null;
   appState.permissions = [];
   appState.csrfToken = '';
@@ -518,13 +579,51 @@ function resetUiToLogin(message = '', type = 'info') {
   appState.categories = [];
   appState.tags = [];
   appState.lastDashboardData = null;
+  appState.chartsDirty = false;
+  appState.editingResource = null;
   destroyCharts();
   [
     'transactionRows', 'invoiceRows', 'forecastRows', 'anomalyRows',
     'walletCardsGrid', 'userCategoryRows', 'budgetRows', 'recurringRows', 'goalRows', 'tagList',
     'adminCategoryTotalsRows', 'adminModelRows', 'adminUsersRows', 'adminCategoriesRows',
     'adminLabelsRows', 'adminErrorLogsRows', 'adminAuditLogsRows',
+    'simulationResult', 'olsComparison', 'adminRetrainCard',
+    'accountResult', 'csvResult', 'jsonResult', 'invoiceResult',
+    'insightBox', 'forecastLimitations',
   ].forEach(clearElement);
+
+  const simBox = document.getElementById('simulationResult');
+  if (simBox) simBox.className = 'mt-3 small';
+  const retrainCard = document.getElementById('adminRetrainCard');
+  if (retrainCard) retrainCard.classList.add('d-none');
+  const fcLim = document.getElementById('forecastLimitations');
+  if (fcLim) fcLim.classList.add('d-none');
+
+  const kpiDefaults = {
+    kpiThu: '0 đ',
+    kpiChi: '0 đ',
+    kpiDu: '0 đ',
+    kpiWalletBalance: 'Tổng số dư ví: 0 đ',
+    kpiSave: '0%',
+    kpiForecast: '0 đ',
+    kpiForecastConfidence: 'Ước tính theo thói quen chi',
+    fcAlreadySpent: '0 đ',
+    fcRemaining: '0 đ',
+    fcEstimated: '0 đ',
+    fcStatusBadge: '—',
+    fcNextTotal: '0 đ',
+    fcNextRange: '—',
+  };
+  Object.entries(kpiDefaults).forEach(([id, text]) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  });
+
+  ['typeFilter', 'tagFilter', 'searchFilter', 'adminLogSeverity'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+
   document.getElementById('appPanel').hidden = true;
   document.getElementById('userWorkspace').hidden = true;
   document.getElementById('adminWorkspace').hidden = true;
@@ -534,8 +633,8 @@ function resetUiToLogin(message = '', type = 'info') {
   document.getElementById('adminTopbarTools').hidden = true;
   document.getElementById('authPanel').hidden = false;
   setAuthAlert(message, type);
-  setError('');
-  setSuccess('');
+  renderStructuredAlert(document.getElementById('errorBox'), '', 'danger', false);
+  renderStructuredAlert(document.getElementById('successBox'), '', 'success', false);
 }
 
 function statusBadge(status) {
@@ -652,9 +751,12 @@ function renderCharts(data) {
   const hasBudgets = Array.isArray(data.budgets) && data.budgets.length > 0;
   setChartEmpty('budgetChart', !hasBudgets, 'Chưa thiết lập ngân sách kỳ này', 'Vào mục Ngân sách & Kế hoạch để đặt hạn mức chi tiêu theo tháng.');
   if (hasBudgets) {
-    const budgetValues = data.budgets.map((row) => {
+    const budgetMeta = data.budgets.map((row) => {
       const limit = Number(row.limit_amount);
-      return limit > 0 ? Number((Number(row.actual_amount) / limit * 100).toFixed(1)) : 0;
+      const actual = Number(row.actual_amount);
+      const zeroExceeded = limit <= 0 && actual > 0;
+      const pct = limit > 0 ? Number((actual / limit * 100).toFixed(1)) : (zeroExceeded ? 100 : 0);
+      return { limit, actual, zeroExceeded, pct };
     });
     chartInstances.budget = new Chart(document.getElementById('budgetChart'), {
       type: 'bar',
@@ -662,9 +764,9 @@ function renderCharts(data) {
         labels: data.budgets.map((row) => row.name),
         datasets: [{
           label: 'Đã sử dụng (%)',
-          data: budgetValues,
+          data: budgetMeta.map((m) => m.pct),
           borderRadius: 4,
-          backgroundColor: budgetValues.map((value) => value > 100 ? theme.expense : (value >= 85 ? theme.warning : theme.income)),
+          backgroundColor: budgetMeta.map((m) => (m.zeroExceeded || m.pct > 100) ? theme.expense : (m.pct >= 85 ? theme.warning : theme.income)),
         }],
       },
       options: {
@@ -673,7 +775,17 @@ function renderCharts(data) {
         maintainAspectRatio: false,
         plugins: {
           legend: { labels: { boxWidth: isCompactViewport ? 10 : 12, font: { size: legendFontSize } } },
-          tooltip: { callbacks: { label: (ctx) => `${ctx.raw}%` } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const m = budgetMeta[ctx.dataIndex];
+                if (m && m.zeroExceeded) {
+                  return `Vượt hạn mức (hạn mức 0 đ, đã chi ${formatVnd(m.actual)})`;
+                }
+                return `${ctx.raw}% (${formatVnd(m?.actual || 0)} / ${formatVnd(m?.limit || 0)})`;
+              },
+            },
+          },
         },
         scales: {
           x: { beginAtZero: true, grid: { color: theme.grid }, ticks: { maxTicksLimit: isCompactViewport ? 4 : 6, font: { size: tickFontSize }, callback: (value) => `${value}%` } },
@@ -722,7 +834,7 @@ function renderInsights(insights) {
     const line = document.createElement('div');
     line.className = 'd-flex align-items-start gap-2';
     const icon = document.createElement('i');
-    icon.className = insight.includes('Cảnh báo') ? 'bi bi-exclamation-triangle-fill text-warning mt-1' : 'bi bi-lightbulb-fill text-primary mt-1';
+    icon.className = insight.includes('Cảnh báo') ? 'bi bi-exclamation-triangle-fill icon-warning-token mt-1' : 'bi bi-lightbulb-fill text-primary mt-1';
     const text = document.createElement('span');
     text.textContent = insight;
     line.append(icon, text);
@@ -745,7 +857,13 @@ async function loadDashboard() {
       `(độ tin cậy ${(Number(data.ml.forecast.confidence) * 100).toFixed(1)}% — ${data.ml.forecast.explanation})`;
   }
   renderInsights(data.insights);
-  renderCharts(data);
+  const overviewSection = document.getElementById('sec-userOverview');
+  if (overviewSection && overviewSection.hidden) {
+    appState.chartsDirty = true;
+  } else {
+    appState.chartsDirty = false;
+    renderCharts(data);
+  }
 }
 
 async function loadForecast() {
@@ -789,7 +907,7 @@ async function loadForecast() {
     row.insertCell().textContent = item.item_name;
     const layerCell = row.insertCell();
     const b = document.createElement('span');
-    b.className = `badge rounded-pill ${item.layer === 'fixed' ? 'text-bg-primary' : (item.layer === 'seasonal' ? 'text-bg-warning' : 'text-bg-light text-dark border')}`;
+    b.className = `status-badge ${item.layer === 'fixed' ? 'status-info' : (item.layer === 'seasonal' ? 'status-warning' : 'status-neutral')}`;
     b.textContent = layerLabels[item.layer] || item.layer;
     layerCell.append(b);
     row.insertCell().textContent = item.expected_date || 'Theo xu hướng';
@@ -827,12 +945,18 @@ async function loadAnomalies() {
       correct.type = 'button';
       correct.className = 'btn btn-sm btn-outline-success me-1';
       correct.textContent = 'Đúng';
-      correct.addEventListener('click', () => sendAnomalyFeedback(alert.alert_id, 'correct'));
       const falsePositive = document.createElement('button');
       falsePositive.type = 'button';
       falsePositive.className = 'btn btn-sm btn-outline-danger';
       falsePositive.textContent = 'Sai';
-      falsePositive.addEventListener('click', () => sendAnomalyFeedback(alert.alert_id, 'false_positive'));
+      correct.addEventListener('click', () => {
+        falsePositive.disabled = true;
+        sendAnomalyFeedback(alert.alert_id, 'correct', correct).finally(() => { falsePositive.disabled = false; });
+      });
+      falsePositive.addEventListener('click', () => {
+        correct.disabled = true;
+        sendAnomalyFeedback(alert.alert_id, 'false_positive', falsePositive).finally(() => { correct.disabled = false; });
+      });
       feedback.append(correct, falsePositive);
     } else {
       feedback.append(statusBadge(alert.feedback));
@@ -841,18 +965,20 @@ async function loadAnomalies() {
   applyResponsiveTableLabels(body);
 }
 
-async function sendAnomalyFeedback(alertId, feedback) {
-  try {
-    await requestJson('api/anomaly.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ alert_id: alertId, feedback }),
-    });
-    setSuccess('Đã ghi nhận phản hồi cảnh báo.');
-    await Promise.all([loadAnomalies(), loadDashboard()]);
-  } catch (error) {
-    setError(error.message);
-  }
+async function sendAnomalyFeedback(alertId, feedback, triggerBtn = null) {
+  await withButtonLoading(triggerBtn, 'Đang lưu...', async () => {
+    try {
+      await requestJson('api/anomaly.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alert_id: alertId, feedback }),
+      });
+      setSuccess('Đã ghi nhận phản hồi cảnh báo.');
+      await Promise.all([loadAnomalies(), loadDashboard()]);
+    } catch (error) {
+      setError(error.message);
+    }
+  });
 }
 
 async function loadTransactions() {
@@ -877,7 +1003,7 @@ async function loadTransactions() {
 
       const typeCell = row.insertCell();
       const typeBadge = document.createElement('span');
-      typeBadge.className = `badge rounded-pill ${tx.transaction_type === 'Thu' ? 'text-bg-success' : (tx.transaction_type === 'Transfer' ? 'text-bg-primary' : 'text-bg-danger')}`;
+      typeBadge.className = `status-badge ${tx.transaction_type === 'Thu' ? 'status-success' : (tx.transaction_type === 'Transfer' ? 'status-info' : 'status-danger')}`;
       typeBadge.textContent = tx.transaction_type === 'Transfer' ? 'Chuyển ví' : tx.transaction_type;
       typeCell.append(typeBadge);
 
@@ -940,7 +1066,7 @@ async function loadTransactions() {
       delBtn.type = 'button';
       delBtn.className = 'btn btn-sm btn-outline-danger';
       delBtn.textContent = 'Xóa';
-      delBtn.addEventListener('click', () => deleteTransaction(tx.transaction_id));
+      delBtn.addEventListener('click', () => deleteTransaction(tx.transaction_id, delBtn));
       actionCell.append(delBtn);
     });
   }
@@ -952,32 +1078,45 @@ function openEditTransactionModal(tx) {
   document.getElementById('editTxId').value = tx.transaction_id;
   document.getElementById('editTxDate').value = tx.transaction_date;
   document.getElementById('editTxType').value = tx.transaction_type;
-  document.getElementById('editTxWallet').value = tx.wallet_id || '';
+  const walletSel = document.getElementById('editTxWallet');
+  walletSel.querySelectorAll('option[data-archived-temp="true"]').forEach((opt) => opt.remove());
+  const txWalletId = tx.wallet_id !== null && tx.wallet_id !== undefined ? String(tx.wallet_id) : '';
+  if (txWalletId && ![...walletSel.options].some((o) => o.value === txWalletId)) {
+    const archivedWallet = appState.wallets.find((w) => String(w.wallet_id) === txWalletId);
+    const opt = document.createElement('option');
+    opt.value = txWalletId;
+    opt.dataset.archivedTemp = 'true';
+    opt.textContent = `${archivedWallet ? archivedWallet.name : (tx.wallet_name || `Ví #${txWalletId}`)} (Đã lưu trữ)`;
+    walletSel.append(opt);
+  }
+  walletSel.value = txWalletId;
   document.getElementById('editTxAmount').value = tx.amount;
   document.getElementById('editTxCategory').value = tx.category_name || '';
   document.getElementById('editTxDesc').value = tx.description;
   const selectedIds = Array.isArray(tx.tags) ? tx.tags.map((t) => Number(t.tag_id)) : [];
   renderTagPicker('editTxTagsContainer', selectedIds);
-  bootstrap.Modal.getOrCreateInstance(document.getElementById('editTransactionModal')).show();
+  getModalInstance('editTransactionModal')?.show();
 }
 
-async function deleteTransaction(transactionId) {
+async function deleteTransaction(transactionId, triggerBtn = null) {
   const ok = await confirmAction('Bạn có chắc muốn xóa giao dịch này?', {
     title: 'Xóa giao dịch',
     confirmLabel: 'Xóa giao dịch',
   });
   if (!ok) return;
-  try {
-    await requestJson('api/transactions.php', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transaction_id: transactionId }),
-    });
-    setSuccess('Đã xóa giao dịch.');
-    await refreshUserWorkspace();
-  } catch (error) {
-    setError(error.message);
-  }
+  await withButtonLoading(triggerBtn, 'Đang xóa...', async () => {
+    try {
+      await requestJson('api/transactions.php', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transaction_id: transactionId }),
+      });
+      setSuccess('Đã xóa giao dịch.');
+      await refreshUserWorkspace();
+    } catch (error) {
+      setError(error.message);
+    }
+  });
 }
 
 function renderReconciliation(invoices, candidates) {
@@ -1044,13 +1183,23 @@ function renderReconciliation(invoices, candidates) {
 
     const actCell = row.insertCell();
     actCell.className = 'text-end text-nowrap';
-    const viewLink = document.createElement('a');
-    viewLink.className = 'btn btn-sm btn-outline-secondary me-1';
-    viewLink.href = `api/invoice_file.php?id=${encodeURIComponent(invoice.invoice_id)}`;
-    viewLink.target = '_blank';
-    viewLink.rel = 'noopener noreferrer';
-    viewLink.textContent = 'Xem';
-    actCell.append(viewLink);
+    if (invoice.has_file === false) {
+      const noFileBtn = document.createElement('button');
+      noFileBtn.type = 'button';
+      noFileBtn.className = 'btn btn-sm btn-outline-secondary me-1';
+      noFileBtn.disabled = true;
+      noFileBtn.title = 'Tệp hóa đơn gốc không tồn tại trên máy chủ (dữ liệu mẫu)';
+      noFileBtn.textContent = 'Không có tệp';
+      actCell.append(noFileBtn);
+    } else {
+      const viewLink = document.createElement('a');
+      viewLink.className = 'btn btn-sm btn-outline-secondary me-1';
+      viewLink.href = `api/invoice_file.php?id=${encodeURIComponent(invoice.invoice_id)}`;
+      viewLink.target = '_blank';
+      viewLink.rel = 'noopener noreferrer';
+      viewLink.textContent = 'Xem';
+      actCell.append(viewLink);
+    }
 
     if (invoice.status !== 'Matched' && select) {
       const saveBtn = document.createElement('button');
@@ -1059,7 +1208,12 @@ function renderReconciliation(invoices, candidates) {
       saveBtn.textContent = 'Xác nhận';
       saveBtn.disabled = candidates.length === 0 && invoice.matched_tx_id === null;
       saveBtn.addEventListener('click', () => {
-        if (select.value) reconcileInvoice(invoice.invoice_id, Number(select.value));
+        if (!select.value) {
+          setError('Vui lòng chọn giao dịch chi cần khớp trước khi xác nhận.');
+          select.focus();
+          return;
+        }
+        reconcileInvoice(invoice.invoice_id, Number(select.value), saveBtn);
       });
       actCell.append(saveBtn);
     }
@@ -1068,25 +1222,27 @@ function renderReconciliation(invoices, candidates) {
       unmatchBtn.type = 'button';
       unmatchBtn.className = 'btn btn-sm btn-outline-secondary ms-1';
       unmatchBtn.textContent = 'Bỏ khớp';
-      unmatchBtn.addEventListener('click', () => reconcileInvoice(invoice.invoice_id, null));
+      unmatchBtn.addEventListener('click', () => reconcileInvoice(invoice.invoice_id, null, unmatchBtn));
       actCell.append(unmatchBtn);
     }
   });
   applyResponsiveTableLabels(body);
 }
 
-async function reconcileInvoice(invoiceId, transactionId) {
-  try {
-    await requestJson('api/transactions.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'reconcile', invoice_id: invoiceId, transaction_id: transactionId }),
-    });
-    setSuccess('Đã cập nhật trạng thái đối soát hóa đơn.');
-    await loadTransactions();
-  } catch (error) {
-    setError(error.message);
-  }
+async function reconcileInvoice(invoiceId, transactionId, triggerBtn = null) {
+  await withButtonLoading(triggerBtn, 'Đang lưu...', async () => {
+    try {
+      await requestJson('api/transactions.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reconcile', invoice_id: invoiceId, transaction_id: transactionId }),
+      });
+      setSuccess('Đã cập nhật trạng thái đối soát hóa đơn.');
+      await loadTransactions();
+    } catch (error) {
+      setError(error.message);
+    }
+  });
 }
 
 function populateWalletSelects(wallets) {
@@ -1121,6 +1277,18 @@ function populateWalletSelects(wallets) {
       select.value = String(activeWallets[1].wallet_id);
     }
   });
+
+  const fromSel = document.getElementById('transferFrom');
+  const toSel = document.getElementById('transferTo');
+  if (fromSel && toSel && activeWallets.length > 1 && fromSel.value === toSel.value) {
+    const other = activeWallets.find((w) => String(w.wallet_id) !== fromSel.value);
+    if (other) toSel.value = String(other.wallet_id);
+  }
+  const transferSubmit = document.querySelector('#transferForm button[type="submit"]');
+  if (transferSubmit) {
+    transferSubmit.disabled = activeWallets.length < 2;
+    transferSubmit.title = activeWallets.length < 2 ? 'Cần tối thiểu 2 ví đang hoạt động để chuyển tiền nội bộ.' : '';
+  }
 }
 
 function populateTagSelect(tags) {
@@ -1241,14 +1409,14 @@ async function loadPlanningResources() {
   walletGrid.replaceChildren();
   if (!walletsRes.wallets.length) {
     const emptyCol = document.createElement('div');
-    emptyCol.className = 'col-12';
+    emptyCol.className = 'wallet-grid-empty';
     emptyCol.append(createEmptyStateNode('bi-wallet2', 'Chưa có ví nào', 'Tạo ví Tiền mặt, Ngân hàng hoặc Ví điện tử ở biểu mẫu bên dưới để bắt đầu theo dõi số dư.', false));
     walletGrid.append(emptyCol);
   }
   walletsRes.wallets.forEach((w) => {
     const isArchived = Number(w.is_active) === 0;
     const col = document.createElement('div');
-    col.className = 'col-12 col-sm-6 col-xl-4';
+    col.className = 'wallet-grid-item';
     const card = document.createElement('div');
     card.className = `wallet-card ${w.wallet_type || 'other'}${isArchived ? ' is-archived' : ''} h-100`;
 
@@ -1278,14 +1446,14 @@ async function loadPlanningResources() {
       restoreBtn.type = 'button';
       restoreBtn.className = 'btn btn-sm btn-outline-success';
       restoreBtn.textContent = 'Khôi phục';
-      restoreBtn.addEventListener('click', () => restoreWallet(w));
+      restoreBtn.addEventListener('click', () => restoreWallet(w, restoreBtn));
       btnGroup.append(restoreBtn);
     } else {
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'btn btn-sm btn-outline-danger';
       delBtn.textContent = 'Xóa';
-      delBtn.addEventListener('click', () => deletePlanningItem('wallets', w.wallet_id, `Xóa hoặc lưu trữ ví "${w.name}"? (Ví đã có giao dịch sẽ được chuyển sang trạng thái lưu trữ để bảo toàn lịch sử.)`));
+      delBtn.addEventListener('click', () => deletePlanningItem('wallets', w.wallet_id, `Xóa hoặc lưu trữ ví "${w.name}"? (Ví đã có giao dịch sẽ được chuyển sang trạng thái lưu trữ để bảo toàn lịch sử.)`, delBtn));
       btnGroup.append(delBtn);
     }
     top.append(titleWrap, btnGroup);
@@ -1330,7 +1498,7 @@ async function loadPlanningResources() {
         del.type = 'button';
         del.className = 'btn btn-sm btn-outline-danger';
         del.textContent = 'Xóa';
-        del.addEventListener('click', () => deletePlanningItem('categories', c.category_id, `Xóa danh mục "${c.name}"?`));
+        del.addEventListener('click', () => deletePlanningItem('categories', c.category_id, `Xóa danh mục "${c.name}"?`, del));
         act.append(edit, del);
       }
     });
@@ -1360,7 +1528,7 @@ async function loadPlanningResources() {
       del.type = 'button';
       del.className = 'btn btn-sm btn-outline-danger';
       del.textContent = 'Xóa';
-      del.addEventListener('click', () => deletePlanningItem('budgets', b.budget_id, 'Xóa hạn mức ngân sách này?'));
+      del.addEventListener('click', () => deletePlanningItem('budgets', b.budget_id, 'Xóa hạn mức ngân sách này?', del));
       act.append(edit, del);
     });
     applyResponsiveTableLabels(budgetBody);
@@ -1404,7 +1572,7 @@ async function loadPlanningResources() {
       del.type = 'button';
       del.className = 'btn btn-sm btn-outline-danger';
       del.textContent = 'Xóa';
-      del.addEventListener('click', () => deletePlanningItem('recurring', r.rule_id, `Xóa khoản định kỳ "${r.name}"?`));
+      del.addEventListener('click', () => deletePlanningItem('recurring', r.rule_id, `Xóa khoản định kỳ "${r.name}"?`, del));
       act.append(edit, del);
     });
     applyResponsiveTableLabels(recBody);
@@ -1430,6 +1598,8 @@ async function loadPlanningResources() {
       }
       const pct = g.target_amount > 0 ? Math.min(100, Math.round(Number(g.saved_amount) / Number(g.target_amount) * 100)) : 0;
       const progCell = row.insertCell();
+      const progBox = document.createElement('div');
+      progBox.className = 'goal-progress-cell';
       const barWrap = document.createElement('div');
       barWrap.className = 'progress progress-thin';
       const bar = document.createElement('div');
@@ -1439,7 +1609,8 @@ async function loadPlanningResources() {
       const pctText = document.createElement('small');
       pctText.className = 'text-secondary';
       pctText.textContent = `${pct}%`;
-      progCell.append(barWrap, pctText);
+      progBox.append(barWrap, pctText);
+      progCell.append(progBox);
       const amt = row.insertCell();
       amt.className = 'text-end small';
       amt.textContent = `${formatVnd(g.saved_amount)} / ${formatVnd(g.target_amount)}`;
@@ -1455,7 +1626,7 @@ async function loadPlanningResources() {
       del.type = 'button';
       del.className = 'btn btn-sm btn-outline-danger';
       del.textContent = 'Xóa';
-      del.addEventListener('click', () => deletePlanningItem('goals', g.goal_id, `Xóa mục tiêu "${g.name}"?`));
+      del.addEventListener('click', () => deletePlanningItem('goals', g.goal_id, `Xóa mục tiêu "${g.name}"?`, del));
       act.append(edit, del);
     });
     applyResponsiveTableLabels(goalBody);
@@ -1630,27 +1801,29 @@ function openEditResourceModal(resource, item) {
     );
   }
 
-  bootstrap.Modal.getOrCreateInstance(document.getElementById('editResourceModal')).show();
+  getModalInstance('editResourceModal')?.show();
 }
 
-async function restoreWallet(wallet) {
-  try {
-    await requestJson('api/resources.php?resource=wallets', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: Number(wallet.wallet_id),
-        name: wallet.name,
-        wallet_type: wallet.wallet_type,
-        opening_balance: Number(wallet.opening_balance),
-        is_active: true,
-      }),
-    });
-    setSuccess(`Đã khôi phục ví "${wallet.name}".`);
-    await refreshAfterPlanningChange('wallets');
-  } catch (error) {
-    setError(error.message);
-  }
+async function restoreWallet(wallet, triggerBtn = null) {
+  await withButtonLoading(triggerBtn, 'Đang khôi phục...', async () => {
+    try {
+      await requestJson('api/resources.php?resource=wallets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: Number(wallet.wallet_id),
+          name: wallet.name,
+          wallet_type: wallet.wallet_type,
+          opening_balance: Number(wallet.opening_balance),
+          is_active: true,
+        }),
+      });
+      setSuccess(`Đã khôi phục ví "${wallet.name}".`);
+      await refreshAfterPlanningChange('wallets');
+    } catch (error) {
+      setError(error.message);
+    }
+  });
 }
 
 async function refreshAfterPlanningChange(resource) {
@@ -1673,23 +1846,25 @@ async function refreshAfterPlanningChange(resource) {
   }
 }
 
-async function deletePlanningItem(resource, id, confirmText) {
+async function deletePlanningItem(resource, id, confirmText, triggerBtn = null) {
   const ok = await confirmAction(confirmText, {
     title: 'Xác nhận xóa',
     confirmLabel: 'Xác nhận',
   });
   if (!ok) return;
-  try {
-    const payload = await requestJson(`api/resources.php?resource=${encodeURIComponent(resource)}`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id }),
-    });
-    setSuccess(payload.message || 'Đã xóa mục đã chọn.');
-    await refreshAfterPlanningChange(resource);
-  } catch (error) {
-    setError(error.message);
-  }
+  await withButtonLoading(triggerBtn, 'Đang xóa...', async () => {
+    try {
+      const payload = await requestJson(`api/resources.php?resource=${encodeURIComponent(resource)}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      setSuccess(payload.message || 'Đã xóa mục đã chọn.');
+      await refreshAfterPlanningChange(resource);
+    } catch (error) {
+      setError(error.message);
+    }
+  });
 }
 
 async function refreshUserWorkspace() {
@@ -1708,7 +1883,7 @@ async function refreshUserWorkspace() {
     ]);
     setError('');
   } catch (error) {
-    setError(error.message);
+    setError(error.message, true);
   }
 }
 
@@ -1732,11 +1907,14 @@ function renderUploadPreview(input) {
   }
 
   const file = input.files && input.files[0];
+  const zone = input.closest('.upload-dropzone');
   preview.replaceChildren();
   if (!file) {
     preview.hidden = true;
+    if (zone) zone.classList.remove('has-file');
     return;
   }
+  if (zone) zone.classList.add('has-file');
 
   if (file.type && file.type.startsWith('image/')) {
     const img = document.createElement('img');
@@ -1852,6 +2030,126 @@ async function submitUpload(form, endpoint, resultId, label) {
 
 /* ==================== ADMIN CONSOLE ==================== */
 
+const METRIC_LABELS = {
+  algorithm: 'Thuật toán',
+  status: 'Trạng thái',
+  folds: 'Số fold CV',
+  raw_sample_count: 'Tổng mẫu thô',
+  sample_count: 'Mẫu duy nhất',
+  class_count: 'Số danh mục',
+  accuracy: 'Độ chính xác',
+  macro_f1: 'Macro F1',
+  f1: 'F1',
+  series_count: 'Số chuỗi lịch sử',
+  evaluations: 'Số điểm backtest',
+  mae: 'MAE',
+  rmse: 'RMSE',
+  mape: 'MAPE',
+  confirmed: 'Báo đúng',
+  false_positive: 'Báo sai',
+  pending: 'Chờ phản hồi',
+  evaluated_count: 'Đã đánh giá',
+  precision: 'Độ chuẩn (Precision)',
+};
+
+const METRIC_STATUS_LABELS = {
+  evaluated: 'Đã đánh giá',
+  insufficient_data: 'Thiếu dữ liệu',
+  insufficient_feedback: 'Thiếu phản hồi',
+};
+
+function parseJsonSafe(raw) {
+  if (raw && typeof raw === 'object') return raw;
+  if (typeof raw !== 'string') return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function formatMetricValue(key, val) {
+  if (key === 'status' && METRIC_STATUS_LABELS[val]) return METRIC_STATUS_LABELS[val];
+  if (['accuracy', 'macro_f1', 'f1', 'precision', 'mape'].includes(key) && typeof val === 'number') {
+    return `${(val * 100).toFixed(1)}%`;
+  }
+  if (['mae', 'rmse'].includes(key) && typeof val === 'number' && val >= 100) {
+    return formatVnd(val);
+  }
+  return String(val);
+}
+
+function formatMetricsSummary(raw) {
+  const obj = parseJsonSafe(raw);
+  if (!obj || Array.isArray(obj)) return String(raw || '—');
+  const priorityKeys = ['status', 'accuracy', 'macro_f1', 'f1', 'precision', 'mae', 'rmse', 'mape', 'sample_count', 'evaluations', 'evaluated_count'];
+  const parts = [];
+  priorityKeys.forEach((key) => {
+    if (obj[key] !== undefined && obj[key] !== null && obj[key] !== '') {
+      parts.push(`${METRIC_LABELS[key] || key}: ${formatMetricValue(key, obj[key])}`);
+    }
+  });
+  if (!parts.length) {
+    Object.entries(obj).forEach(([key, val]) => {
+      if (key === 'limitation' || val === null || val === '') return;
+      parts.push(`${METRIC_LABELS[key] || key}: ${formatMetricValue(key, val)}`);
+    });
+  }
+  return parts.length ? parts.join(' • ') : '—';
+}
+
+function formatAuditDetails(raw) {
+  const obj = parseJsonSafe(raw);
+  if (!obj || Array.isArray(obj)) return raw ? String(raw) : '—';
+  const entries = Object.entries(obj).filter(([, v]) => v !== null && v !== undefined && v !== '');
+  if (!entries.length) return '—';
+  const labels = {
+    role: 'Vai trò',
+    is_active: 'Hoạt động',
+    type: 'Loại',
+    amount: 'Số tiền',
+    format: 'Định dạng',
+    month: 'Tháng',
+    count: 'Số dòng',
+    imported: 'Đã nhập',
+    skipped: 'Bỏ qua',
+    skipped_duplicates: 'Trùng lặp',
+    status: 'Trạng thái',
+    model_type: 'Mô hình',
+    version: 'Phiên bản',
+    feedback: 'Phản hồi',
+    reason: 'Lý do',
+    name: 'Tên',
+    category_type: 'Loại',
+    from: 'Từ ví #',
+    to: 'Sang ví #',
+    transaction_id: 'GD #',
+    matched_tx_id: 'Khớp GD #',
+    similarity_score: 'Điểm khớp',
+    email: 'Email',
+  };
+  return entries.map(([k, v]) => {
+    const label = labels[k] || k;
+    if (k === 'amount' && Number.isFinite(Number(v))) return `${label}: ${formatVnd(v)}`;
+    if (typeof v === 'boolean') return `${label}: ${v ? 'Có' : 'Không'}`;
+    return `${label}: ${v}`;
+  }).join(' • ');
+}
+
+function resetAdminCategoryForm() {
+  const form = document.getElementById('adminCategoryForm');
+  const idInput = document.getElementById('adminCatId');
+  const hint = document.getElementById('adminCatModeHint');
+  const submitBtn = document.getElementById('adminCatSubmitBtn');
+  if (idInput) idInput.value = '';
+  if (form) form.reset();
+  if (hint) {
+    hint.textContent = '';
+    hint.classList.add('d-none');
+  }
+  if (submitBtn) submitBtn.textContent = 'Lưu danh mục';
+}
+
 async function loadAdminSummary() {
   const payload = await requestJson('api/admin.php?action=summary');
   const s = payload.summary;
@@ -1892,7 +2190,7 @@ async function loadAdminSummary() {
       row.insertCell().append(statusBadge(m.status));
       const met = row.insertCell();
       met.className = 'small';
-      met.textContent = typeof m.metrics === 'string' ? m.metrics : JSON.stringify(m.metrics);
+      met.textContent = formatMetricsSummary(m.metrics);
     });
     applyResponsiveTableLabels(modelBody);
   }
@@ -1925,7 +2223,7 @@ async function loadAdminUsers() {
       roleSelect.append(opt);
     });
     roleSelect.disabled = isSelf;
-    roleSelect.addEventListener('change', () => updateAdminUser(u.user_id, roleSelect.value, Boolean(Number(u.is_active))));
+    roleSelect.addEventListener('change', () => updateAdminUser(u.user_id, roleSelect.value, Boolean(Number(u.is_active)), roleSelect));
     roleCell.append(roleSelect);
 
     row.insertCell().append(statusBadge(Number(u.is_active) ? 'active' : 'inactive'));
@@ -1938,51 +2236,66 @@ async function loadAdminUsers() {
     toggleBtn.className = `btn btn-sm ${Number(u.is_active) ? 'btn-outline-warning' : 'btn-outline-success'} me-1`;
     toggleBtn.textContent = Number(u.is_active) ? 'Khóa' : 'Mở khóa';
     toggleBtn.disabled = isSelf;
-    toggleBtn.addEventListener('click', () => updateAdminUser(u.user_id, u.role, !Number(u.is_active)));
+    toggleBtn.addEventListener('click', () => updateAdminUser(u.user_id, u.role, !Number(u.is_active), toggleBtn));
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'btn btn-sm btn-outline-danger';
     delBtn.textContent = 'Xóa';
     delBtn.disabled = isSelf;
-    delBtn.addEventListener('click', () => deleteAdminUser(u.user_id, u.email));
+    delBtn.addEventListener('click', () => deleteAdminUser(u.user_id, u.email, delBtn));
     act.append(toggleBtn, delBtn);
   });
   applyResponsiveTableLabels(body);
 }
 
-async function updateAdminUser(userId, role, isActive) {
-  try {
-    await requestJson('api/admin.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'update_user', user_id: userId, role, is_active: isActive }),
-    });
-    setSuccess('Đã cập nhật tài khoản.');
-    await Promise.all([loadAdminUsers(), loadAdminSummary()]);
-  } catch (error) {
-    setError(error.message);
-    await loadAdminUsers();
+async function updateAdminUser(userId, role, isActive, triggerEl = null) {
+  const isButton = triggerEl && triggerEl.tagName === 'BUTTON';
+  if (!isButton && triggerEl) triggerEl.disabled = true;
+  const run = async () => {
+    try {
+      await requestJson('api/admin.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update_user', user_id: userId, role, is_active: isActive }),
+      });
+      setSuccess('Đã cập nhật tài khoản.');
+      await Promise.all([loadAdminUsers(), loadAdminSummary()]);
+    } catch (error) {
+      setError(error.message);
+      await loadAdminUsers();
+    }
+  };
+  if (isButton) {
+    await withButtonLoading(triggerEl, 'Đang lưu...', run);
+  } else {
+    try {
+      await run();
+    } finally {
+      if (triggerEl) triggerEl.disabled = false;
+    }
   }
 }
 
-async function deleteAdminUser(userId, email) {
+async function deleteAdminUser(userId, email, triggerBtn = null) {
   const ok = await confirmAction(`Bạn chắc chắn muốn xóa tài khoản ${email}? Toàn bộ dữ liệu liên quan sẽ bị xóa.`, {
     title: 'Xóa tài khoản',
     confirmLabel: 'Xóa tài khoản',
   });
   if (!ok) return;
-  try {
-    await requestJson('api/admin.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_user', user_id: userId }),
-    });
-    setSuccess('Đã xóa tài khoản.');
-    await Promise.all([loadAdminUsers(), loadAdminSummary()]);
-  } catch (error) {
-    setError(error.message);
-  }
+  await withButtonLoading(triggerBtn, 'Đang xóa...', async () => {
+    try {
+      await requestJson('api/admin.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_user', user_id: userId }),
+      });
+      setSuccess('Đã xóa tài khoản.');
+      await Promise.all([loadAdminUsers(), loadAdminSummary()]);
+    } catch (error) {
+      setError(error.message);
+    }
+  });
 }
 
 async function loadAdminCategories() {
@@ -2015,6 +2328,15 @@ async function loadAdminCategories() {
       document.getElementById('adminCatId').value = c.category_id;
       document.getElementById('adminCatName').value = c.name;
       document.getElementById('adminCatType').value = c.category_type;
+      const hint = document.getElementById('adminCatModeHint');
+      if (hint) {
+        hint.textContent = `Đang chỉnh sửa danh mục #${c.category_id} ("${c.name}") — bấm "Hủy sửa" để quay lại thêm mới.`;
+        hint.classList.remove('d-none');
+      }
+      const submitBtn = document.getElementById('adminCatSubmitBtn');
+      if (submitBtn) submitBtn.textContent = 'Cập nhật danh mục';
+      document.getElementById('adminCatName').focus();
+      document.getElementById('adminCategoryForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
@@ -2026,17 +2348,22 @@ async function loadAdminCategories() {
         confirmLabel: 'Xóa danh mục',
       });
       if (!ok) return;
-      try {
-        await requestJson('api/admin.php', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'delete_category', category_id: c.category_id }),
-        });
-        setSuccess('Đã xóa danh mục chuẩn.');
-        await loadAdminCategories();
-      } catch (error) {
-        setError(error.message);
-      }
+      await withButtonLoading(delBtn, 'Đang xóa...', async () => {
+        try {
+          await requestJson('api/admin.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'delete_category', category_id: c.category_id }),
+          });
+          if (String(document.getElementById('adminCatId').value) === String(c.category_id)) {
+            resetAdminCategoryForm();
+          }
+          setSuccess('Đã xóa danh mục chuẩn.');
+          await loadAdminCategories();
+        } catch (error) {
+          setError(error.message);
+        }
+      });
     });
     act.append(editBtn, delBtn);
   });
@@ -2064,17 +2391,24 @@ async function loadAdminLabels() {
     delBtn.className = 'btn btn-sm btn-outline-danger';
     delBtn.textContent = 'Xóa';
     delBtn.addEventListener('click', async () => {
-      try {
-        await requestJson('api/admin.php', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'delete_label', label_id: l.label_id }),
-        });
-        setSuccess('Đã xóa nhãn chuẩn.');
-        await Promise.all([loadAdminLabels(), loadAdminSummary()]);
-      } catch (error) {
-        setError(error.message);
-      }
+      const ok = await confirmAction(`Xóa nhãn huấn luyện "${l.description}"?`, {
+        title: 'Xóa nhãn huấn luyện',
+        confirmLabel: 'Xóa nhãn',
+      });
+      if (!ok) return;
+      await withButtonLoading(delBtn, 'Đang xóa...', async () => {
+        try {
+          await requestJson('api/admin.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'delete_label', label_id: l.label_id }),
+          });
+          setSuccess('Đã xóa nhãn chuẩn.');
+          await Promise.all([loadAdminLabels(), loadAdminSummary()]);
+        } catch (error) {
+          setError(error.message);
+        }
+      });
     });
     act.append(delBtn);
   });
@@ -2115,7 +2449,7 @@ async function loadAdminLogs() {
       row.insertCell().textContent = a.ip_address || '—';
       const det = row.insertCell();
       det.className = 'small text-secondary';
-      det.textContent = typeof a.details === 'string' ? a.details : JSON.stringify(a.details || {});
+      det.textContent = formatAuditDetails(a.details);
     });
     applyResponsiveTableLabels(auditBody);
   }
@@ -2143,8 +2477,8 @@ async function retrainModel(modelType, triggerBtn = null) {
       Object.entries(payload.metrics || {}).forEach(([key, val]) => {
         if (key === 'limitation' || val === null || val === '') return;
         const pill = document.createElement('span');
-        pill.className = 'badge text-bg-light border text-dark px-2 py-1';
-        pill.textContent = `${key}: ${val}`;
+        pill.className = 'status-badge status-neutral';
+        pill.textContent = `${METRIC_LABELS[key] || key}: ${formatMetricValue(key, val)}`;
         grid.append(pill);
       });
       card.append(grid);
@@ -2180,7 +2514,7 @@ async function refreshAdminConsole() {
     ]);
     setError('');
   } catch (error) {
-    setError(error.message);
+    setError(error.message, true);
   } finally {
     setButtonLoading(refreshBtn, false);
   }
@@ -2258,16 +2592,57 @@ function bindEvents() {
     });
   });
 
-  document.getElementById('toggleLoginPassword').addEventListener('click', () => {
-    const input = document.getElementById('loginPassword');
-    const toggleBtn = document.getElementById('toggleLoginPassword');
-    const icon = toggleBtn.querySelector('i');
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
-    toggleBtn.setAttribute('aria-pressed', String(show));
-    toggleBtn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+  document.querySelectorAll('[data-toggle-password]').forEach((toggleBtn) => {
+    toggleBtn.addEventListener('click', () => {
+      const targetId = toggleBtn.dataset.togglePassword;
+      const input = targetId ? document.getElementById(targetId) : null;
+      if (!input) return;
+      const icon = toggleBtn.querySelector('i');
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      if (icon) icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+      toggleBtn.setAttribute('aria-pressed', String(show));
+      toggleBtn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+    });
   });
+
+  // Dọn trạng thái kết quả & file cũ khi đóng modal
+  const resetPasswordTogglesIn = (container) => {
+    container.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+      const input = document.getElementById(btn.dataset.togglePassword);
+      if (input) input.type = 'password';
+      const icon = btn.querySelector('i');
+      if (icon) icon.className = 'bi bi-eye';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-label', 'Hiện mật khẩu');
+    });
+  };
+  const accountModalEl = document.getElementById('accountModal');
+  if (accountModalEl) {
+    accountModalEl.addEventListener('hidden.bs.modal', () => {
+      clearElement('accountResult');
+      document.getElementById('changePasswordForm')?.reset();
+      resetPasswordTogglesIn(accountModalEl);
+    });
+  }
+  [
+    { modalId: 'csvModal', formId: 'csvForm', resultId: 'csvResult' },
+    { modalId: 'jsonModal', formId: 'jsonForm', resultId: 'jsonResult' },
+    { modalId: 'invoiceModal', formId: 'invoiceForm', resultId: 'invoiceResult' },
+  ].forEach(({ modalId, formId, resultId }) => {
+    const modalEl = document.getElementById(modalId);
+    if (!modalEl) return;
+    modalEl.addEventListener('hidden.bs.modal', () => {
+      clearElement(resultId);
+      document.getElementById(formId)?.reset();
+    });
+  });
+  const editResourceModalEl = document.getElementById('editResourceModal');
+  if (editResourceModalEl) {
+    editResourceModalEl.addEventListener('hidden.bs.modal', () => {
+      appState.editingResource = null;
+    });
+  }
 
   // Mobile sidebar drawer (ARIA + focus trap + Escape + scroll lock + resize sync)
   document.getElementById('mobileMenuBtn').addEventListener('click', () => {
@@ -2455,10 +2830,16 @@ function bindEvents() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(values),
         });
+        const txMonth = String(values.transaction_date || '').slice(0, 7);
+        const filterMonth = document.getElementById('monthFilter').value;
         form.reset();
         document.getElementById('transactionDate').value = localDate();
         renderTagPicker('addTxTagsContainer', []);
-        setSuccess('Đã thêm giao dịch mới.');
+        if (txMonth && filterMonth && txMonth !== filterMonth) {
+          showToast(`Đã thêm giao dịch vào tháng ${txMonth} (bộ lọc hiện đang xem tháng ${filterMonth}).`, 'info');
+        } else {
+          setSuccess('Đã thêm giao dịch mới.');
+        }
         await refreshUserWorkspace();
       } catch (error) {
         setError(error.message);
@@ -2483,7 +2864,7 @@ function bindEvents() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(values),
         });
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('editTransactionModal')).hide();
+        getModalInstance('editTransactionModal')?.hide();
         setSuccess('Đã cập nhật giao dịch.');
         await refreshUserWorkspace();
       } catch (error) {
@@ -2523,7 +2904,7 @@ function bindEvents() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(values),
         });
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('editResourceModal')).hide();
+        getModalInstance('editResourceModal')?.hide();
         appState.editingResource = null;
         setSuccess('Đã cập nhật thông tin thành công.');
         await refreshAfterPlanningChange(editing.resource);
@@ -2570,6 +2951,17 @@ function bindEvents() {
     });
   });
 
+  const transferFromEl = document.getElementById('transferFrom');
+  const transferToEl = document.getElementById('transferTo');
+  if (transferFromEl && transferToEl) {
+    transferFromEl.addEventListener('change', () => {
+      if (transferFromEl.value === transferToEl.value) {
+        const alt = [...transferToEl.options].find((o) => o.value !== transferFromEl.value);
+        if (alt) transferToEl.value = alt.value;
+      }
+    });
+  }
+
   document.getElementById('transferForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -2578,6 +2970,12 @@ function bindEvents() {
     values.from_wallet_id = Number(values.from_wallet_id);
     values.to_wallet_id = Number(values.to_wallet_id);
     values.amount = Number(values.amount);
+    if (!values.from_wallet_id || !values.to_wallet_id || values.from_wallet_id === values.to_wallet_id) {
+      setError('Ví nguồn và ví đích phải khác nhau.');
+      return;
+    }
+    const prevFrom = String(values.from_wallet_id);
+    const prevTo = String(values.to_wallet_id);
     await withButtonLoading(submitBtn, 'Đang chuyển...', async () => {
       try {
         await requestJson('api/transfer.php', {
@@ -2587,6 +2985,12 @@ function bindEvents() {
         });
         form.reset();
         document.getElementById('transferDate').value = localDate();
+        if (transferFromEl && [...transferFromEl.options].some((o) => o.value === prevFrom)) {
+          transferFromEl.value = prevFrom;
+        }
+        if (transferToEl && [...transferToEl.options].some((o) => o.value === prevTo)) {
+          transferToEl.value = prevTo;
+        }
         setSuccess('Đã chuyển tiền nội bộ thành công.');
         await Promise.all([loadPlanningResources(), loadTransactions(), loadDashboard()]);
       } catch (error) {
@@ -2781,8 +3185,7 @@ function bindEvents() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(values),
         });
-        document.getElementById('adminCatId').value = '';
-        form.reset();
+        resetAdminCategoryForm();
         setSuccess('Đã lưu danh mục chuẩn.');
         await loadAdminCategories();
       } catch (error) {
@@ -2792,8 +3195,7 @@ function bindEvents() {
   });
 
   document.getElementById('adminCatReset').addEventListener('click', () => {
-    document.getElementById('adminCatId').value = '';
-    document.getElementById('adminCategoryForm').reset();
+    resetAdminCategoryForm();
   });
 
   document.getElementById('adminLabelForm').addEventListener('submit', async (event) => {
@@ -2839,6 +3241,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('resize', () => {
     clearTimeout(chartResizeTimer);
     chartResizeTimer = setTimeout(() => {
+      const overviewSection = document.getElementById('sec-userOverview');
+      if (overviewSection && overviewSection.hidden) {
+        if (appState.lastDashboardData) appState.chartsDirty = true;
+        return;
+      }
       const nowCompact = window.innerWidth <= 480;
       if (nowCompact !== appState.lastChartCompact && appState.lastDashboardData) {
         renderCharts(appState.lastDashboardData);
