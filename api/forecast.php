@@ -6,9 +6,10 @@ require_once __DIR__ . '/bootstrap.php';
 $user = require_permission('finance.forecast');
 $userId = (int)$user['id'];
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-if ($method !== 'GET') {
-    header('Allow: GET');
-    json_response(['error' => 'Chỉ hỗ trợ GET.'], 405);
+$action = $_GET['action'] ?? '';
+if (!in_array($method, ['GET', 'POST'], true) || ($method === 'POST' && $action !== 'refresh')) {
+    header('Allow: GET, POST');
+    json_response(['error' => 'Phương thức không được hỗ trợ.'], 405);
 }
 
 $month = $_GET['month'] ?? date('Y-m');
@@ -472,7 +473,7 @@ $existingStmt->execute([$userId, $month]);
 $existingRows = $existingStmt->fetchAll();
 
 // Chỉ ghi lại bảng expense_forecasts khi dữ liệu dự báo thực sự thay đổi (giảm tải ghi & tránh deadlock đa tab)
-if ($buildSignature($existingRows) !== $buildSignature($newRowsForSig)) {
+if ($method === 'POST' && $buildSignature($existingRows) !== $buildSignature($newRowsForSig)) {
     try {
         $pdo->beginTransaction();
         $deleteForecast = $pdo->prepare('DELETE FROM expense_forecasts WHERE user_id = ? AND forecast_month = ?');

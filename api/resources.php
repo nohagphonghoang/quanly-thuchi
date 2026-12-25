@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/recurring_service.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $resource = $_GET['resource'] ?? '';
@@ -57,13 +58,29 @@ if ($method === 'GET') {
         json_response(['categories' => $stmt->fetchAll()]);
     }
 
+    if ($resource === 'recurring') {
+        $stmt = $pdo->prepare(
+            'SELECT rr.rule_id, rr.category_id, rr.name, rr.amount, rr.frequency, rr.next_run_date, rr.end_date, rr.is_active,
+                    c.name AS category_name,
+                    (rr.is_active = TRUE AND rr.next_run_date <= CURDATE() AND (rr.end_date IS NULL OR rr.next_run_date <= rr.end_date)) AS is_due
+             FROM recurring_rules rr
+             LEFT JOIN categories c ON c.category_id = rr.category_id
+             WHERE rr.user_id = ?
+             ORDER BY rr.is_active DESC, rr.next_run_date'
+        );
+        $stmt->execute([$userId]);
+        $rows = $stmt->fetchAll();
+        $dueCount = 0;
+        foreach ($rows as $row) {
+            if (!empty($row['is_due'])) {
+                $dueCount++;
+            }
+        }
+        json_response(['recurring' => $rows, 'due_count' => $dueCount]);
+    }
+
     $sql = match ($resource) {
         'tags' => 'SELECT tag_id, name FROM tags WHERE user_id = ? ORDER BY name',
-        'recurring' => 'SELECT rr.rule_id, rr.category_id, rr.name, rr.amount, rr.frequency, rr.next_run_date, rr.end_date, rr.is_active, c.name AS category_name
-                        FROM recurring_rules rr
-                        LEFT JOIN categories c ON c.category_id = rr.category_id
-                        WHERE rr.user_id = ?
-                        ORDER BY rr.is_active DESC, rr.next_run_date',
         'budgets' => 'SELECT b.budget_id, b.category_id, b.month_year, b.limit_amount, c.name AS category_name
                       FROM budgets b
                       JOIN categories c ON c.category_id = b.category_id
@@ -149,6 +166,61 @@ if ($method === 'POST') {
                 $savedId = (int)$pdo->lastInsertId();
             }
         } elseif ($resource === 'recurring') {
+            $postAction = is_string($input['action'] ?? null) ? trim((string)$input['action']) : '';
+            if ($postAction === 'execute') {
+                $rawRuleId = $input['rule_id'] ?? null;
+                $targetRuleId = null;
+                if ($rawRuleId !== null && $rawRuleId !== '') {
+                    $parsedRuleId = filter_var($rawRuleId, FILTER_VALIDATE_INT);
+                    if (!$parsedRuleId || $parsedRuleId < 1) {
+                        json_response(['error' => 'Mã khoản định kỳ không hợp lệ.'], 400);
+                    }
+                    $targetRuleId = (int)$parsedRuleId;
+                }
+
+                $rawWalletId = $input['wallet_id'] ?? null;
+                $targetWalletId = null;
+                if ($rawWalletId !== null && $rawWalletId !== '') {
+                    $parsedWalletId = filter_var($rawWalletId, FILTER_VALIDATE_INT);
+                    if (!$parsedWalletId || $parsedWalletId < 1) {
+                        json_response(['error' => 'Mã ví không hợp lệ.'], 400);
+                    }
+                    $targetWalletId = (int)$parsedWalletId;
+                }
+
+                $asOfDate = is_string($input['as_of_date'] ?? null) ? trim((string)$input['as_of_date']) : '';
+                if ($asOfDate !== '' && !is_valid_date($asOfDate)) {
+                    json_response(['error' => 'Ngày đối chiếu phải có định dạng YYYY-MM-DD hợp lệ.'], 400);
+                }
+
+                try {
+                    $execResult = execute_recurring_rules($pdo, $userId, [
+                        'rule_id' => $targetRuleId,
+                        'as_of_date' => $asOfDate !== '' ? $asOfDate : date('Y-m-d'),
+                        'wallet_id' => $targetWalletId,
+                    ]);
+                } catch (RuntimeException $runtimeError) {
+                    $code = $runtimeError->getCode();
+                    $httpCode = in_array($code, [400, 403, 404, 409], true) ? $code : 400;
+                    json_response(['error' => $runtimeError->getMessage()], $httpCode);
+                }
+
+                audit_log($pdo, $userId, 'execute_recurring', 'recurring', $targetRuleId ? (string)$targetRuleId : null, [
+                    'processed_rules' => $execResult['processed_rules'],
+                    'created_count' => $execResult['created_count'],
+                    'skipped_duplicates' => $execResult['skipped_duplicates'],
+                    'as_of_date' => $execResult['as_of_date'],
+                ]);
+
+                $message = $execResult['created_count'] > 0
+                    ? "Đã ghi nhận {$execResult['created_count']} giao dịch định kỳ."
+                    : ($execResult['skipped_duplicates'] > 0
+                        ? 'Kỳ định kỳ này đã được ghi nhận trước đó; lịch kỳ tiếp theo đã được đồng bộ.'
+                        : 'Không có khoản định kỳ nào đến hạn cần ghi nhận.');
+
+                json_response(array_merge(['success' => true, 'message' => $message], $execResult));
+            }
+
             $name = is_string($input['name'] ?? null) ? trim((string)$input['name']) : '';
             $amount = parse_money_amount($input['amount'] ?? null, false);
             $frequency = $input['frequency'] ?? '';
@@ -252,6 +324,48 @@ if ($method === 'DELETE') {
         'goals' => ['saving_goals', 'goal_id'],
     ];
     [$table, $column] = $map[$resource];
+
+    if ($resource === 'categories') {
+        $pdo->beginTransaction();
+        try {
+            $categoryStmt = $pdo->prepare(
+                'SELECT category_id FROM categories
+                 WHERE category_id = ? AND user_id = ?
+                 FOR UPDATE'
+            );
+            $categoryStmt->execute([$id, $userId]);
+            if (!$categoryStmt->fetchColumn()) {
+                $pdo->rollBack();
+                json_response(['error' => 'Chỉ có thể xóa danh mục cá nhân do bạn tạo.'], 404);
+            }
+
+            $budgetStmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM budgets WHERE user_id = ? AND category_id = ?'
+            );
+            $budgetStmt->execute([$userId, $id]);
+            $budgetCount = (int)$budgetStmt->fetchColumn();
+            if ($budgetCount > 0) {
+                $pdo->rollBack();
+                json_response([
+                    'error' => "Không thể xóa danh mục đang được dùng bởi {$budgetCount} ngân sách. Hãy xóa hoặc đổi ngân sách trước.",
+                ], 409);
+            }
+
+            $deleteStmt = $pdo->prepare(
+                'DELETE FROM categories WHERE category_id = ? AND user_id = ?'
+            );
+            $deleteStmt->execute([$id, $userId]);
+            $pdo->commit();
+        } catch (PDOException $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $exception;
+        }
+        audit_log($pdo, $userId, 'delete_resource', $resource, (string)$id);
+        json_response(['success' => true]);
+    }
+
     if (!owned_id($pdo, $userId, $table, $column, $id)) {
         json_response(['error' => $resource === 'categories' ? 'Chỉ có thể xóa danh mục cá nhân do bạn tạo.' : 'Không tìm thấy tài nguyên.'], 404);
     }

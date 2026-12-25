@@ -18,9 +18,35 @@ if (!is_string($format) || !in_array($format, ['csv', 'json'], true)) {
 
 $where = ['t.user_id = ?'];
 $params = [$userId];
-$month = $_GET['month'] ?? '';
-if (is_string($month) && trim($month) !== '') {
-    $month = trim($month);
+
+$dateFromValue = $_GET['date_from'] ?? '';
+$dateToValue = $_GET['date_to'] ?? '';
+if (!is_string($dateFromValue) || !is_string($dateToValue)) {
+    json_response(['error' => 'Khoảng ngày xuất không hợp lệ.'], 400);
+}
+$dateFrom = trim($dateFromValue);
+$dateTo = trim($dateToValue);
+if ($dateFrom !== '' && !is_valid_date($dateFrom)) {
+    json_response(['error' => 'Ngày bắt đầu phải có định dạng YYYY-MM-DD hợp lệ.'], 400);
+}
+if ($dateTo !== '' && !is_valid_date($dateTo)) {
+    json_response(['error' => 'Ngày kết thúc phải có định dạng YYYY-MM-DD hợp lệ.'], 400);
+}
+if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+    json_response(['error' => 'Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.'], 400);
+}
+
+$month = is_string($_GET['month'] ?? null) ? trim((string)$_GET['month']) : '';
+if ($dateFrom !== '' || $dateTo !== '') {
+    if ($dateFrom !== '') {
+        $where[] = 't.transaction_date >= ?';
+        $params[] = $dateFrom;
+    }
+    if ($dateTo !== '') {
+        $where[] = 't.transaction_date <= ?';
+        $params[] = $dateTo;
+    }
+} elseif ($month !== '') {
     if (!is_valid_month($month)) {
         json_response(['error' => 'Tháng phải có định dạng YYYY-MM.'], 400);
     }
@@ -43,11 +69,17 @@ $rows = $stmt->fetchAll();
 
 audit_log($pdo, $userId, 'export', 'transaction', null, [
     'format' => $format,
-    'month' => $month ?: 'all',
+    'month' => ($dateFrom === '' && $dateTo === '') ? ($month ?: 'all') : 'custom',
+    'date_from' => $dateFrom ?: null,
+    'date_to' => $dateTo ?: null,
     'count' => count($rows),
 ]);
 
-$suffix = $month ? '-' . $month : '';
+if ($dateFrom !== '' || $dateTo !== '') {
+    $suffix = '-' . ($dateFrom ?: 'start') . '-to-' . ($dateTo ?: 'end');
+} else {
+    $suffix = $month ? '-' . $month : '';
+}
 if ($format === 'json') {
     header('Content-Type: application/json; charset=utf-8');
     header("Content-Disposition: attachment; filename=\"transactions{$suffix}.json\"");

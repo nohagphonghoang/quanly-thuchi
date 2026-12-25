@@ -3,17 +3,27 @@ declare(strict_types=1);
 
 date_default_timezone_set(getenv('APP_TIMEZONE') ?: 'Asia/Ho_Chi_Minh');
 
-header('Content-Type: application/json; charset=utf-8');
-header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: DENY');
-header('Referrer-Policy: strict-origin-when-cross-origin');
-header('Cache-Control: no-store');
-
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/session_policy.php';
+require_once __DIR__ . '/security_policy.php';
+
+$trustProxy = env_bool('TRUST_PROXY', false);
+$trustedProxies = env_csv_list('TRUSTED_PROXIES');
+$allowedOrigins = env_csv_list('ALLOWED_ORIGINS');
+$requireOriginHeader = env_bool('REQUIRE_ORIGIN_HEADER', false);
+$forceHsts = env_bool('FORCE_HSTS', false);
+$isHttps = request_is_https($_SERVER, $trustProxy, $trustedProxies);
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+foreach (security_headers_for_api($isHttps, $forceHsts) as $headerName => $headerValue) {
+    header($headerName . ': ' . $headerValue);
+}
+
+$sessionIdleTimeoutSeconds = session_timeout_seconds('SESSION_IDLE_TIMEOUT_SECONDS', 1800);
+$sessionAbsoluteTimeoutSeconds = session_timeout_seconds('SESSION_ABSOLUTE_TIMEOUT_SECONDS', 28800);
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
-    $isHttps = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
     session_set_cookie_params([
         'httponly' => true,
         'samesite' => 'Lax',
@@ -63,12 +73,28 @@ function csrf_token(bool $rotate = false): string
     return $_SESSION['csrf_token'];
 }
 
+function verify_origin_policy(): void
+{
+    global $allowedOrigins, $trustProxy, $trustedProxies, $requireOriginHeader;
+    $check = verify_origin_header(
+        $_SERVER,
+        $allowedOrigins,
+        $trustProxy,
+        $trustedProxies,
+        $requireOriginHeader
+    );
+    if (!$check['ok']) {
+        json_response(['error' => 'Nguồn yêu cầu (Origin/Referer) không được phép.'], 403);
+    }
+}
+
 function verify_csrf_token(): void
 {
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
     if (!in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
         return;
     }
+    verify_origin_policy();
     $expected = $_SESSION['csrf_token'] ?? '';
     $provided = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     if (!is_string($expected) || $expected === '' || !is_string($provided) || !hash_equals($expected, $provided)) {
@@ -88,9 +114,49 @@ function user_has_permission(array $user, string $permission): bool
 
 function current_user(): ?array
 {
+    global $sessionIdleTimeoutSeconds, $sessionAbsoluteTimeoutSeconds;
+    $timeoutReason = session_timeout_status(
+        $_SESSION,
+        time(),
+        $sessionIdleTimeoutSeconds,
+        $sessionAbsoluteTimeoutSeconds
+    );
+    if ($timeoutReason !== null) {
+        invalidate_session();
+        return null;
+    }
     return isset($_SESSION['user']) && is_array($_SESSION['user'])
         ? $_SESSION['user']
         : null;
+}
+
+function clear_session_cookie(): void
+{
+    if (!ini_get('session.use_cookies')) {
+        return;
+    }
+    $params = session_get_cookie_params();
+    setcookie(
+        session_name(),
+        '',
+        [
+            'expires' => time() - 42000,
+            'path' => $params['path'],
+            'domain' => $params['domain'],
+            'secure' => $params['secure'],
+            'httponly' => $params['httponly'],
+            'samesite' => $params['samesite'] ?? 'Lax',
+        ]
+    );
+}
+
+function invalidate_session(): void
+{
+    $_SESSION = [];
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
+    clear_session_cookie();
 }
 
 function require_authenticated_user(bool $checkCsrf = true): array
@@ -101,7 +167,7 @@ function require_authenticated_user(bool $checkCsrf = true): array
         json_response(['error' => 'Chưa đăng nhập.'], 401);
     }
     $stmt = $pdo->prepare(
-        'SELECT u.user_id, u.full_name, u.email, u.is_active, r.name AS role
+        'SELECT u.user_id, u.full_name, u.email, u.password_hash, u.is_active, r.name AS role
          FROM users u
          JOIN roles r ON r.role_id = u.role_id
          WHERE u.user_id = ?'
@@ -109,8 +175,17 @@ function require_authenticated_user(bool $checkCsrf = true): array
     $stmt->execute([(int)$user['id']]);
     $record = $stmt->fetch();
     if (!$record || !(bool)$record['is_active']) {
-        $_SESSION = [];
+        invalidate_session();
         json_response(['error' => 'Tài khoản không còn hoạt động hoặc đã bị khóa.'], 401);
+    }
+    $expectedPwdFp = password_session_fingerprint((string)$record['password_hash']);
+    if (isset($_SESSION['auth_pwd_fp']) && is_string($_SESSION['auth_pwd_fp'])) {
+        if (!hash_equals($_SESSION['auth_pwd_fp'], $expectedPwdFp)) {
+            invalidate_session();
+            json_response(['error' => 'Phiên đăng nhập đã bị thu hồi do thông tin bảo mật thay đổi. Vui lòng đăng nhập lại.'], 401);
+        }
+    } else {
+        $_SESSION['auth_pwd_fp'] = $expectedPwdFp;
     }
     $freshUser = [
         'id' => (int)$record['user_id'],
@@ -123,6 +198,7 @@ function require_authenticated_user(bool $checkCsrf = true): array
     if ($checkCsrf) {
         verify_csrf_token();
     }
+    session_touch($_SESSION, time());
     if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();
     }
@@ -159,17 +235,8 @@ function require_permission(string $permission): array
 
 function client_ip(): string
 {
-    $remoteAddr = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? trim((string)$_SERVER['REMOTE_ADDR']) : '';
-    $trustProxy = in_array(strtolower((string)(getenv('TRUST_PROXY') ?: '')), ['1', 'true', 'yes', 'on'], true);
-    if ($trustProxy && is_string($_SERVER['HTTP_X_FORWARDED_FOR'] ?? null)) {
-        foreach (explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']) as $part) {
-            $candidate = trim($part);
-            if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_IP)) {
-                return $candidate;
-            }
-        }
-    }
-    return $remoteAddr;
+    global $trustProxy, $trustedProxies;
+    return resolve_client_ip($_SERVER, $trustProxy, $trustedProxies);
 }
 
 function audit_log(PDO $pdo, ?int $userId, string $action, string $entityType, ?string $entityId, array $details = []): void

@@ -1,6 +1,21 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('Forbidden: CLI only.');
+}
+
+$appEnv = strtolower(trim((string)(getenv('APP_ENV') ?: 'development')));
+if (in_array($appEnv, ['production', 'prod'], true)) {
+    fwrite(
+        STDERR,
+        "Bị chặn: Không được chạy database/seed.php (chứa tài khoản demo) trong môi trường APP_ENV={$appEnv}.\n"
+        . "Hãy dùng scripts/init_production.php để khởi tạo roles, danh mục chuẩn và tài khoản quản trị production.\n"
+    );
+    exit(1);
+}
+
 require_once __DIR__ . '/../config/db.php';
 
 $pdo->beginTransaction();
