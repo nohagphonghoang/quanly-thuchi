@@ -27,6 +27,7 @@ if (!is_array($rows)) {
 
 $validRows = [];
 $skipped = 0;
+$skippedTransfers = 0;
 foreach ($rows as $row) {
     if (!is_array($row)) {
         $skipped++;
@@ -34,6 +35,11 @@ foreach ($rows as $row) {
     }
     $date = is_string($row['transaction_date'] ?? null) ? trim((string)$row['transaction_date']) : '';
     $type = $row['transaction_type'] ?? '';
+    if ($type === 'Transfer') {
+        $skipped++;
+        $skippedTransfers++;
+        continue;
+    }
     $amount = parse_money_amount($row['amount'] ?? null, false);
     $description = is_string($row['description'] ?? null) ? trim((string)$row['description']) : '';
     $category = is_string($row['category'] ?? null) ? trim((string)$row['category']) : '';
@@ -87,7 +93,8 @@ try {
     foreach ($validRows as $idx => $row) {
         $categoryResult = $batchPredictions[$idx]
             ?? category_result_for($pdo, $userId, $row['category'], $row['type'], $row['description']);
-        $fingerprint = hash('sha256', $row['date'] . '|' . $row['type'] . '|' . $row['amount'] . '|' . mb_strtolower($row['description']));
+        $normalizedAmount = sprintf('%.0f', round((float)$row['amount']));
+        $fingerprint = hash('sha256', $row['date'] . '|' . $row['type'] . '|' . $normalizedAmount . '|' . mb_strtolower($row['description']));
         $insert->execute([
             $userId,
             $walletId ?: null,
@@ -115,8 +122,13 @@ try {
     throw $exception;
 }
 
-if ($skipped > 0) {
-    system_error_log($pdo, $userId, 'warning', 'import_json', "Bỏ qua {$skipped} dòng không hợp lệ hoặc trùng khi nhập JSON.");
+$warnings = [];
+if ($skippedTransfers > 0) {
+    $warnings[] = "Đã bỏ qua {$skippedTransfers} giao dịch chuyển ví (Transfer) không nhập lại tự động.";
+}
+$invalidOrDupSkipped = $skipped - $skippedTransfers;
+if ($invalidOrDupSkipped > 0) {
+    system_error_log($pdo, $userId, 'warning', 'import_json', "Bỏ qua {$invalidOrDupSkipped} dòng không hợp lệ hoặc trùng khi nhập JSON.");
 }
 audit_log($pdo, $userId, 'import_json', 'transaction', null, ['imported' => $imported, 'skipped' => $skipped]);
-json_response(['success' => true, 'imported' => $imported, 'skipped' => $skipped]);
+json_response(['success' => true, 'imported' => $imported, 'skipped' => $skipped, 'warnings' => $warnings]);

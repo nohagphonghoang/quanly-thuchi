@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+date_default_timezone_set(getenv('APP_TIMEZONE') ?: 'Asia/Ho_Chi_Minh');
+
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
@@ -117,8 +119,12 @@ function require_authenticated_user(bool $checkCsrf = true): array
         'role' => $record['role'],
     ];
     $_SESSION['user'] = $freshUser;
+    csrf_token();
     if ($checkCsrf) {
         verify_csrf_token();
+    }
+    if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
     }
     return $freshUser;
 }
@@ -151,6 +157,21 @@ function require_permission(string $permission): array
     return $user;
 }
 
+function client_ip(): string
+{
+    $remoteAddr = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? trim((string)$_SERVER['REMOTE_ADDR']) : '';
+    $trustProxy = in_array(strtolower((string)(getenv('TRUST_PROXY') ?: '')), ['1', 'true', 'yes', 'on'], true);
+    if ($trustProxy && is_string($_SERVER['HTTP_X_FORWARDED_FOR'] ?? null)) {
+        foreach (explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']) as $part) {
+            $candidate = trim($part);
+            if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_IP)) {
+                return $candidate;
+            }
+        }
+    }
+    return $remoteAddr;
+}
+
 function audit_log(PDO $pdo, ?int $userId, string $action, string $entityType, ?string $entityId, array $details = []): void
 {
     try {
@@ -158,13 +179,14 @@ function audit_log(PDO $pdo, ?int $userId, string $action, string $entityType, ?
             'INSERT INTO audit_logs(user_id, action, entity_type, entity_id, details, ip_address)
              VALUES(?, ?, ?, ?, ?, ?)'
         );
+        $ip = client_ip();
         $stmt->execute([
             $userId,
             mb_substr($action, 0, 80),
             mb_substr($entityType, 0, 50),
             $entityId !== null ? mb_substr($entityId, 0, 80) : null,
             json_encode($details, JSON_UNESCAPED_UNICODE),
-            $_SERVER['REMOTE_ADDR'] ?? null,
+            $ip !== '' ? $ip : null,
         ]);
     } catch (Throwable $exception) {
         error_log('audit_log failed: ' . $exception->getMessage());
@@ -289,7 +311,24 @@ function run_python_script(string $scriptName, array $args = [], ?array $stdinPa
     }
 
     if ($stdinPayload !== null) {
-        fwrite($pipes[0], json_encode($stdinPayload, JSON_UNESCAPED_UNICODE));
+        $encoded = json_encode($stdinPayload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($encoded === false) {
+            fclose($pipes[0]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_terminate($process);
+            proc_close($process);
+            throw new RuntimeException('Không thể mã hóa dữ liệu đầu vào cho mô-đun Python.');
+        }
+        $inputOffset = 0;
+        $inputLen = strlen($encoded);
+        while ($inputOffset < $inputLen) {
+            $written = @fwrite($pipes[0], substr($encoded, $inputOffset, 16384));
+            if ($written === false || $written === 0) {
+                break;
+            }
+            $inputOffset += $written;
+        }
     }
     fclose($pipes[0]);
 

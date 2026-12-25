@@ -53,7 +53,7 @@ h2, .h2 { font-size: var(--text-heading); line-height: var(--lh-heading); font-w
 h3, .h3, .h5, .h6 { font-size: var(--text-subheading); line-height: var(--lh-subheading); font-weight: 600; }
 
 p {
-  font-family: var(--font-heading);
+  font-family: var(--font-ui);
   line-height: var(--lh-body);
 }
 
@@ -444,7 +444,7 @@ small,
 }
 
 #topbarSubtitle {
-  font-family: var(--font-heading);
+  font-family: var(--font-ui);
   font-size: var(--text-caption);
   line-height: var(--lh-caption);
   color: var(--muted);
@@ -538,7 +538,7 @@ small,
 }
 
 .section-sub {
-  font-family: var(--font-heading);
+  font-family: var(--font-ui);
   color: var(--muted);
   font-size: var(--text-caption);
   line-height: var(--lh-caption);
@@ -552,14 +552,14 @@ small,
   border-left: 4px solid var(--info);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
-  font-family: var(--font-heading);
+  font-family: var(--font-ui);
   font-size: var(--text-alert);
   line-height: var(--lh-alert);
   color: var(--brand-dark);
 }
 
 .alert {
-  font-family: var(--font-heading);
+  font-family: var(--font-ui);
   font-size: var(--text-alert);
   line-height: var(--lh-alert);
   border-radius: var(--radius-md);
@@ -947,6 +947,14 @@ small,
   min-width: 0;
 }
 
+.planning-action-full {
+  grid-column: 1 / -1;
+}
+
+.reset-filter-label {
+  display: none;
+}
+
 .form-action-group {
   display: flex;
   flex-wrap: wrap;
@@ -1078,6 +1086,15 @@ small,
 .amount-income { color: var(--income); font-weight: 700; }
 .amount-expense { color: var(--expense); font-weight: 700; }
 .amount-transfer { color: var(--brand); font-weight: 700; }
+.amount-warning { color: var(--warning); font-weight: 700; }
+.icon-warning-token { color: var(--warning); }
+
+.goal-progress-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 96px;
+}
 
 /* ==================== WALLET CARDS & METRICS ==================== */
 .wallet-card {
@@ -1335,6 +1352,18 @@ small,
   color: var(--muted);
 }
 
+.upload-dropzone.has-file {
+  padding: var(--space-3);
+}
+
+.upload-dropzone.has-file .upload-dropzone-body {
+  display: none;
+}
+
+.upload-dropzone.has-file .upload-preview {
+  margin-top: 0;
+}
+
 .upload-preview {
   position: relative;
   z-index: 3;
@@ -1395,8 +1424,20 @@ small,
 
 /* ==================== PRINT ==================== */
 @media print {
-  .app-sidebar, .app-topbar, .btn, form, .sidebar-backdrop { display: none !important; }
+  .app-sidebar, .app-topbar, .btn, form, .sidebar-backdrop, .app-toast-stack { display: none !important; }
   .app-main { margin-left: 0 !important; }
+  .table-shell,
+  .table-shell-compact,
+  .table-scroll-compact {
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+  }
+  .table-sticky-actions thead th:last-child,
+  .table-sticky-actions tbody td.cell-actions {
+    position: static !important;
+    box-shadow: none !important;
+  }
   body { background: #fff; }
 }
 

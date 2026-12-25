@@ -63,7 +63,7 @@ if ($method === 'POST' && $action === 'login') {
         json_response(['error' => 'Email hoặc mật khẩu không hợp lệ.'], 400);
     }
 
-    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    $ip = client_ip();
     $emailAttemptStmt = $pdo->prepare(
         "SELECT COUNT(*)
          FROM audit_logs
@@ -119,7 +119,7 @@ if ($method === 'POST' && $action === 'login') {
 }
 
 if ($method === 'POST' && $action === 'register') {
-    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    $ip = client_ip();
     if ($ip !== '') {
         $regLimitStmt = $pdo->prepare(
             "SELECT COUNT(*)

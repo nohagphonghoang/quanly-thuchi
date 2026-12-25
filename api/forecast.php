@@ -218,7 +218,10 @@ $spentStmt = $pdo->prepare(
 );
 $spentStmt->execute([$userId, $thisStart, $selected->modify('+1 month')->format('Y-m-01')]);
 $alreadySpent = 0.0;
+$spentByCategory = [];
 foreach ($spentStmt->fetchAll() as $row) {
+    $catKey = $row['category_id'] === null ? 0 : (int)$row['category_id'];
+    $spentByCategory[$catKey] = ($spentByCategory[$catKey] ?? 0.0) + (float)$row['amount'];
     $alreadySpent += (float)$row['amount'];
 }
 
@@ -342,9 +345,35 @@ foreach ($monthlyByCategory as $categoryId => $values) {
 $remainingExpected = array_sum(array_column($fixedThis, 'amount')) + array_sum(array_column($variableThis, 'amount'));
 $currentExpected = $alreadySpent + $remainingExpected;
 
-$budgetStmt = $pdo->prepare('SELECT COALESCE(SUM(limit_amount), 0) FROM budgets WHERE user_id = ? AND month_year = ?');
-$budgetStmt->execute([$userId, $month]);
-$budget = (float)$budgetStmt->fetchColumn();
+$remainingByCategory = [];
+foreach (array_merge($fixedThis, $variableThis) as $item) {
+    $catKey = (int)($item['category_id'] ?? 0);
+    $remainingByCategory[$catKey] = ($remainingByCategory[$catKey] ?? 0.0) + (float)$item['amount'];
+}
+
+$budgetRowsStmt = $pdo->prepare('SELECT category_id, limit_amount FROM budgets WHERE user_id = ? AND month_year = ?');
+$budgetRowsStmt->execute([$userId, $month]);
+$budgetRows = $budgetRowsStmt->fetchAll();
+$budget = 0.0;
+$budgetedExpected = 0.0;
+$anyCategoryExceeded = false;
+$anyCategoryNearLimit = false;
+foreach ($budgetRows as $bRow) {
+    $bCatId = (int)$bRow['category_id'];
+    $bLimit = (float)$bRow['limit_amount'];
+    $catExpected = ($spentByCategory[$bCatId] ?? 0.0) + ($remainingByCategory[$bCatId] ?? 0.0);
+    $budget += $bLimit;
+    $budgetedExpected += $catExpected;
+    if ($bLimit > 0) {
+        if ($catExpected > $bLimit) {
+            $anyCategoryExceeded = true;
+        } elseif ($catExpected >= $bLimit * 0.85) {
+            $anyCategoryNearLimit = true;
+        }
+    } elseif ($catExpected > 0) {
+        $anyCategoryExceeded = true;
+    }
+}
 
 $incomeStmt = $pdo->prepare(
     "SELECT COALESCE(SUM(amount), 0) FROM transactions
@@ -355,12 +384,20 @@ $incomeStmt->execute([$userId, $thisStart, $selected->modify('+1 month')->format
 $income = (float)$incomeStmt->fetchColumn();
 
 $limit = $budget > 0 ? $budget : $income;
-if ($limit <= 0) {
+if ($budgetRows) {
+    if ($anyCategoryExceeded || ($budget > 0 && $budgetedExpected > $budget)) {
+        $status = 'Vượt ngân sách';
+    } elseif ($anyCategoryNearLimit || ($budget > 0 && $budgetedExpected >= $budget * 0.85)) {
+        $status = 'Sắp vượt';
+    } else {
+        $status = 'An toàn';
+    }
+} elseif ($income <= 0) {
     $status = 'Chưa thiết lập hạn mức';
-} elseif ($currentExpected > $limit) {
-    $status = 'Vượt ngân sách';
-} elseif ($currentExpected >= $limit * 0.85) {
-    $status = 'Sắp vượt';
+} elseif ($currentExpected > $income) {
+    $status = 'Vượt thu nhập';
+} elseif ($currentExpected >= $income * 0.85) {
+    $status = 'Sắp vượt thu nhập';
 } else {
     $status = 'An toàn';
 }

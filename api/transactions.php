@@ -197,6 +197,9 @@ if ($method === 'GET') {
          LEFT JOIN categories c ON c.category_id = t.category_id
          WHERE t.user_id = ? AND t.transaction_type = 'Chi'
            AND t.reconcile_status <> 'Matched'
+           AND NOT EXISTS (
+             SELECT 1 FROM invoices i WHERE i.matched_tx_id = t.transaction_id
+           )
          ORDER BY t.transaction_date DESC, t.transaction_id DESC
          LIMIT 200"
     );

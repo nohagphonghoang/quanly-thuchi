@@ -75,14 +75,24 @@ if ($scope === 'next_month') {
            WHERE user_id = ? AND transaction_type = 'Thu'
              AND transaction_date >= ? AND transaction_date < ?
            GROUP BY ym
+           HAVING SUM(amount) > 0
          ) sub"
     );
+    // Ưu tiên trung bình 3 tháng gần nhất bao gồm cả tháng đang chọn; nếu trống mới lùi về 6 tháng trước đó
     $avgIncomeStmt->execute([
         $userId,
-        $selected->modify('-3 months')->format('Y-m-01'),
-        $monthStart,
+        $selected->modify('-2 months')->format('Y-m-01'),
+        $nextStart,
     ]);
     $avgRow = $avgIncomeStmt->fetch();
+    if (!$avgRow || (int)$avgRow['month_cnt'] === 0 || (float)$avgRow['avg_income'] <= 0) {
+        $avgIncomeStmt->execute([
+            $userId,
+            $selected->modify('-6 months')->format('Y-m-01'),
+            $monthStart,
+        ]);
+        $avgRow = $avgIncomeStmt->fetch();
+    }
     if ($avgRow && (int)$avgRow['month_cnt'] > 0 && (float)$avgRow['avg_income'] > 0) {
         $referenceIncome = (float)$avgRow['avg_income'];
         $cnt = (int)$avgRow['month_cnt'];

@@ -161,8 +161,21 @@ if ($method === 'POST') {
         $roleStmt = $pdo->prepare('SELECT role_id FROM roles WHERE name = ?');
         $roleStmt->execute([$role]);
         $roleId = (int)$roleStmt->fetchColumn();
+        $pdo->beginTransaction();
         $stmt = $pdo->prepare('UPDATE users SET role_id = ?, is_active = ? WHERE user_id = ?');
         $stmt->execute([$roleId, $active ? 1 : 0, $userId]);
+        if ($role === 'user') {
+            $walletCountStmt = $pdo->prepare('SELECT COUNT(*) FROM wallets WHERE user_id = ?');
+            $walletCountStmt->execute([$userId]);
+            if ((int)$walletCountStmt->fetchColumn() === 0) {
+                $walletStmt = $pdo->prepare(
+                    'INSERT INTO wallets(user_id, name, wallet_type, opening_balance, is_active) VALUES(?, ?, ?, 0, TRUE)'
+                );
+                $walletStmt->execute([$userId, 'Tiền mặt', 'cash']);
+                $walletStmt->execute([$userId, 'Ngân hàng', 'bank']);
+            }
+        }
+        $pdo->commit();
         audit_log($pdo, (int)$user['id'], 'update_user', 'user', (string)$userId, [
             'role' => $role,
             'is_active' => $active,
@@ -414,18 +427,24 @@ if ($method === 'POST') {
             $params = ['algorithm' => 'modified_zscore_mad', 'score_threshold' => 3.5];
         }
 
+        $isEvaluated = ($metrics['status'] ?? '') === 'evaluated';
+        $modelStatus = $isEvaluated ? 'active' : 'inactive';
+        $version = '2.' . date('YmdHis') . '-' . substr(bin2hex(random_bytes(2)), 0, 4);
+
         $pdo->beginTransaction();
-        $pdo->prepare("UPDATE ml_models SET status = 'inactive' WHERE model_type = ?")->execute([$modelType]);
-        $version = '2.' . date('YmdHis');
+        if ($isEvaluated) {
+            $pdo->prepare("UPDATE ml_models SET status = 'inactive' WHERE model_type = ?")->execute([$modelType]);
+        }
         $stmt = $pdo->prepare(
-            "INSERT INTO ml_models(model_type, version, parameters, metrics, status, trained_at)
-             VALUES(?, ?, ?, ?, 'active', NOW())"
+            'INSERT INTO ml_models(model_type, version, parameters, metrics, status, trained_at)
+             VALUES(?, ?, ?, ?, ?, NOW())'
         );
         $stmt->execute([
             $modelType,
             $version,
             json_encode($params, JSON_UNESCAPED_UNICODE),
             json_encode($metrics, JSON_UNESCAPED_UNICODE),
+            $modelStatus,
         ]);
         $modelId = (int)$pdo->lastInsertId();
         $pdo->commit();

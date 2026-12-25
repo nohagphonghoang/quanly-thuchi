@@ -97,6 +97,8 @@ def normalize_type(value: str) -> str:
         return "Thu"
     if kind in {"chi", "expense", "out", "debit"} or kind.startswith("chi_"):
         return "Chi"
+    if kind in {"transfer", "chuyen_vi", "chuyen_tien", "chuyen_khoan_noi_bo"}:
+        raise ValueError("bỏ qua giao dịch chuyển ví nội bộ (Transfer)")
     raise ValueError("loại giao dịch phải là Thu/Income hoặc Chi/Expense")
 
 

@@ -233,9 +233,14 @@ if ($categories && $totals['Chi'] > 0) {
     $insights[] = "Danh mục {$top['name']} chiếm tỷ trọng cao nhất ({$share}% tổng chi tháng {$month}).";
 }
 foreach ($budgets as $budget) {
-    $usage = $budget['limit_amount'] > 0
-        ? round($budget['actual_amount'] / $budget['limit_amount'] * 100, 1)
-        : 0;
+    if ($budget['limit_amount'] <= 0) {
+        if ($budget['actual_amount'] > 0) {
+            $spentFormatted = number_format((float)$budget['actual_amount'], 0, ',', '.');
+            $insights[] = "Cảnh báo đỏ: {$budget['name']} đã vượt ngân sách (hạn mức 0 đ, đã chi {$spentFormatted} đ).";
+        }
+        continue;
+    }
+    $usage = round($budget['actual_amount'] / $budget['limit_amount'] * 100, 1);
     if ($usage > 100) {
         $insights[] = "Cảnh báo đỏ: {$budget['name']} đã vượt ngân sách ({$usage}%).";
     } elseif ($usage >= 85) {
