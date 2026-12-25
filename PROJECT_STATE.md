@@ -4,18 +4,19 @@
 
 Xem chi tiết tại `docs/BAO_CAO_DANH_GIA_HIEN_TAI.md` (mục `0. Tóm tắt tiến độ hiện tại`).
 
-- **Nhánh hiện tại:** `ui-redesign` (commit gần nhất: `316f357` — `gd01234`).
+- **Nhánh hiện tại:** `ui-redesign` (commit gần nhất: `10a2304` — `gd5`).
 - **Đã hoàn thành:**
   - **GĐ 0** (Baseline & test matrix — đã commit ở `316f357`)
   - **GĐ 1** (Bảo mật nền & session — 1A + 1B, đã commit ở `316f357`)
   - **GĐ 2** (Authorization & data isolation — 2A, 2B, đã commit ở `316f357`)
   - **GĐ 3** (Data integrity & logic tài chính — 3A–3D, đã commit ở `316f357`)
   - **GĐ 4** (UI/UX & frontend reliability — 6 ES modules, lazy/targeted refresh, đã commit ở `316f357`)
-  - **GĐ 5** (ML/OCR & nghiệp vụ nâng cao — OCR pipeline + fixture ảnh mờ/PDF nhiều trang, ML đánh giá class imbalance & kiểm chứng DB thật, luồng thực thi recurring API + CLI job chống trùng + UI, phân trang & lọc khoảng ngày cho Transactions/Invoices/Export/Admin Logs; Python 23/23, Node 10/10, live MySQL GĐ 1–5 & browser E2E PASS — chưa commit)
+  - **GĐ 5** (ML/OCR & nghiệp vụ nâng cao — OCR fixtures, ML class-imbalance metrics, recurring execution, pagination & lọc ngày, đã commit ở `10a2304`)
+  - **GĐ 6** (Backup, restore & vận hành — `scripts/backup_db.php`, `scripts/restore_db.php`, retention, cron + Task Scheduler, restore drill khớp 100% 1.677 dòng/17 bảng trên DB tạm, guard chặn `seed.php` trên production + `scripts/init_production.php`, tài liệu `docs/PRODUCTION_OPERATIONS.md`; `tests/phase6_backup_restore_test.php` 19/19 PASS — chưa commit)
   - *Nâng cấp UI (`docs/UI_REDESIGN_LOG.md`): đã hoàn tất 8/8 giai đoạn.*
 - **Chưa hoàn thành / Tiếp theo:**
-  - Người dùng tự commit các thay đổi **GĐ 5** đang nằm trong working tree.
-  - **GĐ 6** (Backup, restore & vận hành) → **GĐ 7** (Regression, E2E & release).
+  - Người dùng tự commit các thay đổi **GĐ 6** đang nằm trong working tree.
+  - **GĐ 7** (Regression, E2E & release) — giai đoạn cuối cùng.
 
 ## [LOCKED - OK]
 

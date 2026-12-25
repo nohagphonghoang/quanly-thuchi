@@ -1,6 +1,7 @@
 .env
 tk
 backup_*.sql
+backups/
 *.log
 __pycache__/
 *.pyc

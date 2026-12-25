@@ -3,14 +3,14 @@
 - Ngày đánh giá: 25/12/2026
 - Nhánh làm việc: `ui-redesign`
 - Commit baseline ban đầu: `47068f1d7f9aa1375eced4d2c027920978999e0c`
-- Commit mới nhất đã lưu: `316f357` (`gd01234` — đã gồm trọn vẹn GĐ 0, 1, 2, 3, 4)
-- Thay đổi chưa commit (working tree): **GĐ 5 — ML/OCR và nghiệp vụ nâng cao** (`python/ocr_reconcile.py`, `python/test_ocr_reconcile.py`, `python/finance_ml.py`, `python/test_finance_ml.py`, `api/recurring_service.php`, `scripts/run_recurring.php`, `api/resources.php`, `api/transactions.php`, `api/export.php`, `api/admin.php`, `.htaccess`, `index.html`, `assets/css/style.css`, `assets/js/dashboard.js`, `assets/js/modules/{state,ui,user_workspace,admin_console}.js`, `tests/recurring_service_test.php`, `tests/phase5_live_test.php`, `tests/frontend_reliability_test.mjs`)
+- Commit mới nhất đã lưu: `10a2304` (`gd5` — đã gồm trọn vẹn GĐ 0, 1, 2, 3, 4, 5)
+- Thay đổi chưa commit (working tree): **GĐ 6 — Backup, restore và vận hành** (`scripts/backup_lib.php`, `scripts/backup_db.php`, `scripts/restore_db.php`, `scripts/init_production.php`, `scripts/schedules/crontab.example`, `scripts/schedules/register_windows_tasks.ps1`, `database/seed.php`, `.env.example`, `.gitignore`, `.htaccess`, `docs/PRODUCTION_OPERATIONS.md`, `tests/phase6_backup_restore_test.php`)
 - Phạm vi: toàn bộ cây dự án, giao diện, backend API, bảo mật, CSDL, ML/OCR, Docker và tài liệu hiện có
 - Trạng thái: **báo cáo duy nhất hiện hành**
 
 ## 0. Tóm tắt tiến độ hiện tại (Đọc nhanh)
 
-> **Mốc hiện tại:** Đã **hoàn thành trọn vẹn Giai đoạn 0, 1, 2, 3, 4 và 5** *(GĐ 0–4 đã commit ở `316f357`; GĐ 5 đang nằm trong working tree, chờ người dùng tự commit trên git)*. Giai đoạn tiếp theo là **Giai đoạn 6 — Backup, restore và vận hành**.
+> **Mốc hiện tại:** Đã **hoàn thành trọn vẹn Giai đoạn 0, 1, 2, 3, 4, 5 và 6** *(GĐ 0–5 đã commit ở `10a2304`; GĐ 6 đang nằm trong working tree, chờ người dùng tự commit trên git)*. Giai đoạn cuối cùng là **Giai đoạn 7 — Regression, E2E và release**.
 
 | Giai đoạn | Nội dung | Trạng thái | Ghi chú / File kiểm chứng |
 |---|---|---|---|
@@ -19,9 +19,9 @@
 | **GĐ 2** | Authorization & data isolation | ✅ Hoàn thành (2A, 2B) | Đã commit (`316f357`): `tests/authorization_live_test.php` PASS |
 | **GĐ 3** | Data integrity & logic tài chính | ✅ Hoàn thành (3A–3D) | Đã commit (`316f357`): transfer lock, category delete guard, GET read-only, money limit & concurrency tests PASS |
 | **GĐ 4** | UI/UX & frontend reliability | ✅ Hoàn thành | Đã commit (`316f357`): 6 ES modules, lazy/targeted refresh, anti double-submit, logout/network error UX |
-| **GĐ 5** | ML/OCR & nghiệp vụ nâng cao | ✅ Hoàn thành | OCR pipeline + fixture ảnh mờ/PDF nhiều trang, ML class-imbalance metrics (Balanced Acc, Macro/Weighted/Minority F1, per-class, Naive Forecast baseline) kiểm chứng DB thật, recurring execution API + CLI job chống trùng, pagination & lọc khoảng ngày (`tests/phase5_live_test.php`, `tests/recurring_service_test.php`, Python 23/23, Node 10/10, browser E2E PASS) — chưa commit |
-| **GĐ 6** | Backup, restore & vận hành | ⬜ Chưa làm | Bước kế tiếp: script backup/restore MySQL, retention, scheduler, restore drill, checklist production |
-| **GĐ 7** | Regression, E2E & release | ⬜ Chưa làm | Full live integration + browser E2E + release checklist |
+| **GĐ 5** | ML/OCR & nghiệp vụ nâng cao | ✅ Hoàn thành | Đã commit (`10a2304`): OCR fixtures, ML class-imbalance metrics kiểm chứng DB thật, recurring execution API + CLI job, pagination & lọc khoảng ngày |
+| **GĐ 6** | Backup, restore & vận hành | ✅ Hoàn thành | Script backup/verify/retention (`scripts/backup_db.php`), restore (`scripts/restore_db.php`), restore drill khớp 100% 1.677 dòng/17 bảng trên DB tạm, cron + Task Scheduler, chặn `seed.php` ở production + `scripts/init_production.php`, tài liệu `docs/PRODUCTION_OPERATIONS.md` (`tests/phase6_backup_restore_test.php` 19/19 PASS) — chưa commit |
+| **GĐ 7** | Regression, E2E & release | ⬜ Chưa làm | Bước cuối: Full live integration + browser E2E + security smoke + release checklist |
 
 *(Ghi chú: Đợt nâng cấp giao diện riêng trong `docs/UI_REDESIGN_LOG.md` đã hoàn tất 8/8 giai đoạn.)*
 
@@ -971,6 +971,44 @@ Giai đoạn 0 được xem là hoàn thành cho phần baseline static. Live My
 - Có log backup/restore.
 - Có rollback plan.
 - Production không chứa seed/demo credentials.
+
+#### Kết quả thực hiện Giai đoạn 6
+
+**Trạng thái:** PASS — Giai đoạn 6 đã hoàn thành (đang nằm trong working tree, chờ người dùng tự thao tác git).
+
+**Thay đổi chính**
+
+- **Bộ script Backup, Verify, Retention & Restore (`scripts/backup_lib.php`, `scripts/backup_db.php`, `scripts/restore_db.php`)**:
+  - Tự động dò `mysqldump`/`mysql` (hỗ trợ env `MYSQLDUMP_BIN`/`MYSQL_BIN`, `PATH`, và đường dẫn cài đặt MySQL 8.0/MariaDB/XAMPP trên Windows), truyền mật khẩu qua `MYSQL_PWD` (không lộ trên command line), có fallback xuất dump thuần PDO (xử lý an toàn cột `GENERATED` như `categories.scope_user_id`).
+  - Nén gzip (`.sql.gz`), tạo checksum SHA-256 (`.sha256`) và metadata JSON (`.meta.json` chứa số bảng & số dòng từng bảng), tự động verify ngay sau khi dump.
+  - Chính sách retention mặc định giữ 14 ngày và tối thiểu 5 bản gần nhất (`BACKUP_RETENTION_DAYS`, `BACKUP_RETENTION_MIN_KEEP`), dọn đồng bộ cả `.sql.gz`, `.sha256` và `.meta.json`.
+  - Script restore bắt buộc cờ an toàn `--confirm`, kiểm tra SHA-256 trước khi nạp, hỗ trợ `--target-db`, `--create-db`, `--verify-counts` để chạy restore drill không ảnh hưởng DB chính.
+  - Ghi log cấu trúc JSON-lines vào `backups/backup.log` và `backups/restore.log`; khóa thư mục `backups/` trong `.gitignore` và `.htaccess`.
+- **Scheduler / Cron (`scripts/schedules/crontab.example`, `scripts/schedules/register_windows_tasks.ps1`)**:
+  - Cung cấp mẫu cron Linux và script đăng ký Windows Task Scheduler (hỗ trợ `-DryRun`) cho cả backup hằng ngày (`02:00`), verify hằng tuần và `scripts/run_recurring.php` (`00:15`).
+- **Chặn demo credentials trên Production (`database/seed.php`, `scripts/init_production.php`, `.env.example`)**:
+  - `database/seed.php` chặn truy cập HTTP và chặn cứng khi `APP_ENV=production`/`prod`.
+  - Tạo mới `scripts/init_production.php` khởi tạo production sạch (2 `roles`, 13 `categories` chuẩn, tùy chọn tạo 1 admin với mật khẩu >= 12 ký tự, cấm `@demo.vn` / `Demo123!`), kèm chế độ `--check-only` phát hiện tài khoản demo còn sót.
+- **Tài liệu vận hành & kế hoạch Rollback (`docs/PRODUCTION_OPERATIONS.md`)**:
+  - Checklist cấu hình production đầy đủ, quy trình backup/verify/retention, hướng dẫn restore drill, và kế hoạch rollback code + DB chi tiết.
+
+**Kiểm tra**
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `php tests/phase6_backup_restore_test.php` (live MySQL) | PASS — 19/19 assertions: backup `mysqldump` + tự verify, phát hiện sửa đổi SHA-256, chặn restore thiếu `--confirm`, restore drill trên DB tạm khớp tuyệt đối **1.677 dòng / 17 bảng**, backup fallback `PDO` + restore drill DB tạm #2, retention giữ đúng `min_keep` và dọn sidecars, chặn `database/seed.php` khi `APP_ENV=production`, khởi tạo DB production sạch 0 tài khoản `@demo.vn` |
+| `scripts/schedules/register_windows_tasks.ps1 -DryRun` | PASS — tạo đúng định nghĩa 2 task `FinGuard_Daily_MySQL_Backup` và `FinGuard_Daily_Recurring_Job` |
+| PHP syntax toàn project | PASS — 37/37 files |
+| `git diff --check` | PASS |
+
+**Cổng xác nhận Giai đoạn 6**
+
+- [x] Backup chạy tự động qua cron / Task Scheduler, có nén + SHA-256 + retention.
+- [x] Restore được test thực chiến trên DB tạm (khớp 100% số bảng & số dòng).
+- [x] Có log backup và restore (`backups/backup.log`, `backups/restore.log`).
+- [x] Có checklist production và kế hoạch rollback rõ ràng (`docs/PRODUCTION_OPERATIONS.md`).
+- [x] Production không chứa seed/demo credentials (`database/seed.php` bị chặn khi `APP_ENV=production`, có `scripts/init_production.php`).
+- [x] Giai đoạn 6 đã hoàn thành.
 
 ### Giai đoạn 7 — Regression, E2E và release
 

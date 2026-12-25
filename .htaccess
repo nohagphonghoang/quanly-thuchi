@@ -3,7 +3,7 @@ Options -Indexes
 <IfModule mod_rewrite.c>
     RewriteEngine On
     # Chặn truy cập HTTP trực tiếp vào các thư mục/tệp nội bộ và nhạy cảm
-    RewriteRule ^(config|database|python|uploads|docs|scripts|tests)(/|$) - [F,L,NC]
+    RewriteRule ^(config|database|python|uploads|docs|scripts|tests|backups)(/|$) - [F,L,NC]
     RewriteRule ^(\.git|\.env|tk|Dockerfile|\.dockerignore|\.gitignore|docker-entrypoint\.sh|PROJECT_STATE\.md|DATABASE_DESIGN\.md)$ - [F,L,NC]
 </IfModule>
 
