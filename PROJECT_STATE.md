@@ -1,5 +1,21 @@
 # Trạng thái dự án
 
+## Tiến độ kế hoạch sửa lỗi & nâng cấp (Cập nhật: 25/12/2026)
+
+Xem chi tiết tại `docs/BAO_CAO_DANH_GIA_HIEN_TAI.md` (mục `0. Tóm tắt tiến độ hiện tại`).
+
+- **Nhánh hiện tại:** `ui-redesign` (commit gần nhất: `c9fd740`).
+- **Đã hoàn thành:**
+  - **GĐ 0** (Baseline & test matrix — phần static)
+  - **GĐ 1A** (Session idle/absolute timeout — `tests/session_timeout_test.php`)
+  - **GĐ 2** (Authorization & data isolation — 2A, 2B — `tests/authorization_live_test.php`)
+  - **GĐ 3** (Data integrity & logic tài chính — **đã xong đủ 3A, 3B, 3C, 3D**; trong đó 3A đã commit ở `c9fd740`, còn **3B, 3C, 3D đã PASS test nhưng chưa commit**)
+  - *Nâng cấp UI (`docs/UI_REDESIGN_LOG.md`): đã hoàn tất 8/8 giai đoạn.*
+- **Chưa hoàn thành / Tiếp theo:**
+  - Commit các thay đổi GĐ 3B–3D đang nằm trong working tree.
+  - Phần còn lại của **GĐ 1** (CSRF login/register, Origin/Referer, proxy-safe rate limit, CSP/HSTS, live session timeout test).
+  - **GĐ 4** (UI/UX & frontend reliability) → **GĐ 5** (ML/OCR & recurring) → **GĐ 6** (Backup/restore) → **GĐ 7** (Regression, E2E & release).
+
 ## [LOCKED - OK]
 
 - `config/db.php`: kết nối PDO MySQL, charset UTF-8 và xử lý lỗi kết nối.

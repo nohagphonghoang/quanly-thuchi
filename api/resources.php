@@ -252,6 +252,48 @@ if ($method === 'DELETE') {
         'goals' => ['saving_goals', 'goal_id'],
     ];
     [$table, $column] = $map[$resource];
+
+    if ($resource === 'categories') {
+        $pdo->beginTransaction();
+        try {
+            $categoryStmt = $pdo->prepare(
+                'SELECT category_id FROM categories
+                 WHERE category_id = ? AND user_id = ?
+                 FOR UPDATE'
+            );
+            $categoryStmt->execute([$id, $userId]);
+            if (!$categoryStmt->fetchColumn()) {
+                $pdo->rollBack();
+                json_response(['error' => 'Chỉ có thể xóa danh mục cá nhân do bạn tạo.'], 404);
+            }
+
+            $budgetStmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM budgets WHERE user_id = ? AND category_id = ?'
+            );
+            $budgetStmt->execute([$userId, $id]);
+            $budgetCount = (int)$budgetStmt->fetchColumn();
+            if ($budgetCount > 0) {
+                $pdo->rollBack();
+                json_response([
+                    'error' => "Không thể xóa danh mục đang được dùng bởi {$budgetCount} ngân sách. Hãy xóa hoặc đổi ngân sách trước.",
+                ], 409);
+            }
+
+            $deleteStmt = $pdo->prepare(
+                'DELETE FROM categories WHERE category_id = ? AND user_id = ?'
+            );
+            $deleteStmt->execute([$id, $userId]);
+            $pdo->commit();
+        } catch (PDOException $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $exception;
+        }
+        audit_log($pdo, $userId, 'delete_resource', $resource, (string)$id);
+        json_response(['success' => true]);
+    }
+
     if (!owned_id($pdo, $userId, $table, $column, $id)) {
         json_response(['error' => $resource === 'categories' ? 'Chỉ có thể xóa danh mục cá nhân do bạn tạo.' : 'Không tìm thấy tài nguyên.'], 404);
     }

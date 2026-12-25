@@ -1313,7 +1313,11 @@ function renderInsights(insights) {
 
 async function loadDashboard() {
   const month = document.getElementById('monthFilter').value;
-  const data = await requestJson(`api/dashboard_stats.php?month=${encodeURIComponent(month)}`);
+  const data = await requestJson(`api/dashboard_stats.php?action=refresh&month=${encodeURIComponent(month)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
   appState.lastDashboardData = data;
   document.getElementById('kpiThu').textContent = formatVnd(data.kpi.total_income);
   document.getElementById('kpiChi').textContent = formatVnd(data.kpi.total_expense);
@@ -1337,7 +1341,11 @@ async function loadDashboard() {
 
 async function loadForecast() {
   const month = document.getElementById('monthFilter').value;
-  const data = await requestJson(`api/forecast.php?month=${encodeURIComponent(month)}`);
+  const data = await requestJson(`api/forecast.php?action=refresh&month=${encodeURIComponent(month)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
 
   document.getElementById('kpiForecast').textContent = formatVnd(data.next_month.total);
   document.getElementById('kpiForecastConfidence').textContent =

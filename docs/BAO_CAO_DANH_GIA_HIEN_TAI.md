@@ -1,9 +1,29 @@
 # Báo cáo đánh giá hiện trạng FinGuard
 
 - Ngày đánh giá: 25/12/2026
-- Commit đang kiểm tra: `47068f1d7f9aa1375eced4d2c027920978999e0c`
+- Nhánh làm việc: `ui-redesign`
+- Commit baseline ban đầu: `47068f1d7f9aa1375eced4d2c027920978999e0c`
+- Commit mới nhất đã lưu: `c9fd740` (đã gồm GĐ 0, GĐ 1A, GĐ 2A/2B, GĐ 3A)
+- Thay đổi chưa commit (working tree): GĐ 3B, 3C, 3D (`api/resources.php`, `api/dashboard_stats.php`, `api/forecast.php`, `api/transactions.php`, `api/upload_invoice.php`, `assets/js/dashboard.js`, và 4 file test live/unit mới trong `tests/`)
 - Phạm vi: toàn bộ cây dự án, giao diện, backend API, bảo mật, CSDL, ML/OCR, Docker và tài liệu hiện có
 - Trạng thái: **báo cáo duy nhất hiện hành**
+
+## 0. Tóm tắt tiến độ hiện tại (Đọc nhanh)
+
+> **Mốc hiện tại:** Đã **hoàn thành xong Giai đoạn 3 (3A, 3B, 3C, 3D)** *(lưu ý: GĐ 3B–3D đang ở working tree, chưa commit)*. Phần còn dang dở trước đó là **Giai đoạn 1 (phần sau 1A)**. Kế tiếp là commit GĐ 3B–3D rồi chọn hoàn tất **GĐ 1** hoặc sang **GĐ 4**.
+
+| Giai đoạn | Nội dung | Trạng thái | Ghi chú / File kiểm chứng |
+|---|---|---|---|
+| **GĐ 0** | Chốt baseline & test matrix | ✅ Hoàn thành (static) | Static baseline pass; live DB/E2E đầy đủ bổ sung ở GĐ 7 |
+| **GĐ 1** | Bảo mật nền & session | 🟡 Đang dở (mới xong 1A) | Đã xong 1A (`tests/session_timeout_test.php`). Còn thiếu: CSRF login/register, Origin/Referer, proxy-safe rate limit, CSP/HSTS, live session timeout test |
+| **GĐ 2** | Authorization & data isolation | ✅ Hoàn thành (2A, 2B) | `tests/authorization_live_test.php` PASS |
+| **GĐ 3** | Data integrity & logic tài chính | ✅ Hoàn thành (3A–3D) | 3A đã commit (`tests/transfer_live_test.php`); 3B (`tests/category_delete_live_test.php`), 3C (`tests/get_mutation_live_test.php`), 3D (`tests/money_limit_test.php`, `tests/transaction_transfer_live_test.php`) đã PASS, chưa commit |
+| **GĐ 4** | UI/UX & frontend reliability | ⬜ Chưa làm | Tách refresh workspace, tách `dashboard.js`, xử lý lỗi logout, test frontend/browser |
+| **GĐ 5** | ML/OCR & nghiệp vụ nâng cao | ⬜ Chưa làm | OCR fixture mở rộng, recurring execution, pagination & lọc ngày |
+| **GĐ 6** | Backup, restore & vận hành | ⬜ Chưa làm | Script backup/restore MySQL, retention, cron, checklist production |
+| **GĐ 7** | Regression, E2E & release | ⬜ Chưa làm | Full live integration + browser E2E + release checklist |
+
+*(Ghi chú: Đợt nâng cấp giao diện riêng trong `docs/UI_REDESIGN_LOG.md` đã hoàn tất 8/8 giai đoạn.)*
 
 ## 1. Kết luận tổng quan
 
@@ -191,10 +211,10 @@ Các nhóm bảng hiện có:
    - `budgets.category_id` có `ON DELETE CASCADE`.
    - Có thể xóa hàng loạt ngân sách của user.
 
-3. **GET ghi dữ liệu**
-   - `dashboard_stats.php` upsert/xóa anomaly alerts.
-   - `forecast.php` ghi cache forecast.
-   - Vi phạm HTTP semantics và có thể tạo race/deadlock.
+3. **GET mutation đã được tách**
+   - `dashboard_stats.php` GET chỉ đọc; POST `action=refresh` ghi anomaly alerts.
+   - `forecast.php` GET chỉ đọc; POST `action=refresh` ghi cache forecast.
+   - Frontend gọi POST refresh trước khi render dashboard/forecast.
 
 4. **Logout lỗi bị bỏ qua**
    - Frontend dùng `catch {}`.
@@ -600,6 +620,136 @@ Giai đoạn 0 được xem là hoàn thành cho phần baseline static. Live My
 - [ ] Chưa test transaction add/delete concurrent với transfer.
 - [ ] Chưa sửa category/budget cascade.
 - [ ] Chưa chuyển mutation khỏi GET.
+
+#### Giai đoạn 3B — Ngăn xóa category làm mất budget
+
+**Trạng thái:** PASS; chưa sửa mutation GET hoặc giới hạn số tiền.
+
+**Thay đổi**
+
+- `api/resources.php` xử lý DELETE category trong transaction riêng.
+- Khóa category row bằng `SELECT ... FOR UPDATE`.
+- Đếm budget thuộc user và category trước khi xóa.
+- Nếu có budget, rollback và trả 409 với số lượng budget đang dùng.
+- Nếu không có budget, xóa category trong cùng transaction và commit.
+- PDOException rollback rồi rethrow.
+
+**Test live**
+
+| Luồng | Kết quả |
+|---|---|
+| Tạo category cá nhân + budget | PASS |
+| Xóa category khi còn budget | PASS — 409 |
+| Kiểm tra budget vẫn tồn tại | PASS |
+| Xóa budget rồi xóa category | PASS — 200 |
+| Cleanup test user/category/budget | PASS |
+
+**Kiểm tra**
+
+- `php tests/category_delete_live_test.php`: PASS
+- `php -l api/resources.php`: PASS
+- `php -l tests/category_delete_live_test.php`: PASS
+- PHP syntax toàn project: 22/22 pass
+- Python regression: 16/16 pass
+- `git diff --check`: PASS
+
+**Cổng xác nhận Giai đoạn 3B**
+
+- [x] Không xóa category khi còn budget.
+- [x] Budget không bị cascade khi category delete bị từ chối.
+- [x] Xóa category sau khi budget đã được xóa.
+- [x] Test cleanup xác minh.
+- [ ] Chưa test concurrent budget insert/delete category.
+- [ ] Chưa chuyển mutation khỏi GET.
+- [ ] Chưa chuẩn hóa giới hạn số tiền.
+
+#### Giai đoạn 3C — Loại bỏ mutation khỏi GET
+
+**Trạng thái:** PASS; chưa chuẩn hóa giới hạn số tiền hoặc test concurrent add/delete.
+
+**Thay đổi**
+
+- `dashboard_stats.php` chỉ cho GET hoặc POST `action=refresh`.
+- GET dashboard không upsert/xóa anomaly alerts.
+- POST dashboard `action=refresh` mới ghi anomaly alerts và dọn pending stale.
+- `forecast.php` chỉ cho GET hoặc POST `action=refresh`.
+- GET forecast không ghi cache `expense_forecasts`.
+- POST forecast `action=refresh` mới ghi cache khi dữ liệu thay đổi.
+- Frontend `loadDashboard()` và `loadForecast()` gọi POST refresh rồi dùng response.
+
+**Test live**
+
+| Luồng | Kết quả |
+|---|---|
+| GET dashboard không đổi anomaly alert count | PASS |
+| GET forecast không đổi forecast cache count | PASS |
+| POST dashboard refresh ghi anomaly alert | PASS |
+| POST forecast refresh ghi cache | PASS |
+| Cleanup test user và dữ liệu | PASS |
+
+**Kiểm tra**
+
+- `php tests/get_mutation_live_test.php`: PASS
+- `php -l api/dashboard_stats.php`: PASS
+- `php -l api/forecast.php`: PASS
+- `php -l tests/get_mutation_live_test.php`: PASS
+- PHP syntax toàn project: 23/23 pass
+- Python regression: 16/16 pass
+- `git diff --check`: PASS
+
+**Cổng xác nhận Giai đoạn 3C**
+
+- [x] GET dashboard không ghi CSDL.
+- [x] GET forecast không ghi CSDL.
+- [x] POST refresh có CSRF và ghi cache/alert.
+- [x] Frontend dùng POST refresh.
+- [x] Test cleanup xác minh.
+- [ ] Chưa test concurrent add/delete với transfer.
+- [ ] Chưa chuẩn hóa giới hạn số tiền.
+
+#### Giai đoạn 3D — Giới hạn số tiền và concurrent add/delete
+
+**Trạng thái:** PASS; Giai đoạn 3 đã hoàn thành.
+
+**Thay đổi**
+
+- `api/upload_invoice.php` dùng `parse_money_amount(..., true)` để chặn số tiền OCR vượt `DECIMAL(15,0)`.
+- `api/transactions.php` thêm lock wallet row cho transaction add.
+- `api/transactions.php` delete lấy transaction row `FOR UPDATE`, khóa ví nguồn/đích, rồi mới release invoice/delete.
+- Lock wallet theo thứ tự `wallet_id` để giảm deadlock.
+- Transaction add/delete rollback khi PDOException.
+
+**Test live**
+
+| Luồng | Kết quả |
+|---|---|
+| Transfer 600 concurrent với add Thu 600 | PASS — cả hai 201, số dư cuối 1000 |
+| Transfer 600 concurrent với delete Thu 600 | PASS — transfer 201, delete 200, số dư cuối 400 |
+| `parse_money_amount` max `999999999999999` | PASS |
+| `parse_money_amount` vượt max | PASS — trả null |
+| `parse_money_amount` zero/negative/non-finite | PASS |
+| Cleanup test user/wallet/transaction | PASS |
+
+**Kiểm tra**
+
+- `php tests/money_limit_test.php`: PASS
+- `php tests/transaction_transfer_live_test.php`: PASS
+- `php -l api/transactions.php`: PASS
+- `php -l api/upload_invoice.php`: PASS
+- `php -l tests/money_limit_test.php`: PASS
+- `php -l tests/transaction_transfer_live_test.php`: PASS
+- PHP syntax toàn project: 25/25 pass
+- Python regression: 16/16 pass
+- `git diff --check`: PASS
+
+**Cổng xác nhận Giai đoạn 3D**
+
+- [x] Số tiền vượt `DECIMAL(15,0)` không đi vào DB.
+- [x] OCR amount vượt giới hạn trả lỗi rõ ràng.
+- [x] Concurrent add Thu với transfer không làm sai số dư.
+- [x] Concurrent delete Thu với transfer không làm sai số dư.
+- [x] Test cleanup xác minh.
+- [x] Giai đoạn 3 đã hoàn thành.
 
 **Tiêu chí hoàn thành**
 

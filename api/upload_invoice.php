@@ -65,7 +65,14 @@ try {
     if (!is_string($invoice['invoice_date']) || !is_valid_date($invoice['invoice_date'])) {
         $invoice['invoice_date'] = date('Y-m-d');
     }
-    $amount = max(0, round((float)($invoice['total_amount'] ?? 0)));
+    $amount = parse_money_amount($invoice['total_amount'] ?? 0, true);
+    if ($amount === null) {
+        if (is_file($storedPath)) {
+            unlink($storedPath);
+        }
+        system_error_log($pdo, $userId, 'error', 'ocr', 'Số tiền hóa đơn vượt giới hạn cho phép.');
+        json_response(['error' => 'Số tiền hóa đơn vượt giới hạn cho phép.'], 422);
+    }
 
     $candidateStmt = $pdo->prepare(
         "SELECT t.transaction_id, t.transaction_date, t.amount, t.description, c.name AS category_name

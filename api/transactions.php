@@ -67,6 +67,31 @@ function sync_transaction_tags(PDO $pdo, int $transactionId, array $tagIds): voi
     }
 }
 
+function lock_wallet_rows_for_update(PDO $pdo, int $userId, array $walletIds): void
+{
+    $ids = [];
+    foreach ($walletIds as $walletId) {
+        if (is_int($walletId) && $walletId > 0) {
+            $ids[$walletId] = $walletId;
+        }
+    }
+    if (!$ids) {
+        return;
+    }
+    ksort($ids);
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $pdo->prepare(
+        "SELECT wallet_id FROM wallets
+         WHERE user_id = ? AND wallet_id IN ({$placeholders})
+         ORDER BY wallet_id
+         FOR UPDATE"
+    );
+    $stmt->execute(array_merge([$userId], array_values($ids)));
+    if (count($stmt->fetchAll()) !== count($ids)) {
+        json_response(['error' => 'Ví không tồn tại hoặc không thuộc tài khoản của bạn.'], 403);
+    }
+}
+
 if ($method === 'GET') {
     $where = ['t.user_id = ?'];
     $params = [$userId];
@@ -402,29 +427,37 @@ if ($method === 'POST') {
     $tagIds = resolve_user_tag_ids($pdo, $userId, $input['tag_ids'] ?? []);
 
     $pdo->beginTransaction();
-    $stmt = $pdo->prepare(
-        'INSERT INTO transactions
-           (user_id, wallet_id, category_id, transaction_type, transaction_date, amount, description,
-            category_confidence, category_explanation, category_source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    $stmt->execute([
-        $userId,
-        $walletId,
-        $categoryResult['category_id'],
-        $type,
-        $date,
-        $amount,
-        $description,
-        $categoryResult['confidence'],
-        $categoryResult['explanation'],
-        $categoryResult['source'],
-    ]);
-    $transactionId = (int)$pdo->lastInsertId();
-    if ($tagIds) {
-        sync_transaction_tags($pdo, $transactionId, $tagIds);
+    try {
+        lock_wallet_rows_for_update($pdo, $userId, [$walletId]);
+        $stmt = $pdo->prepare(
+            'INSERT INTO transactions
+               (user_id, wallet_id, category_id, transaction_type, transaction_date, amount, description,
+                category_confidence, category_explanation, category_source)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $userId,
+            $walletId,
+            $categoryResult['category_id'],
+            $type,
+            $date,
+            $amount,
+            $description,
+            $categoryResult['confidence'],
+            $categoryResult['explanation'],
+            $categoryResult['source'],
+        ]);
+        $transactionId = (int)$pdo->lastInsertId();
+        if ($tagIds) {
+            sync_transaction_tags($pdo, $transactionId, $tagIds);
+        }
+        $pdo->commit();
+    } catch (PDOException $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
     }
-    $pdo->commit();
     audit_log($pdo, $userId, 'create', 'transaction', (string)$transactionId, [
         'type' => $type,
         'amount' => $amount,
@@ -440,18 +473,47 @@ if ($method === 'DELETE') {
     }
 
     $pdo->beginTransaction();
-    $releaseInvoices = $pdo->prepare(
-        "UPDATE invoices SET matched_tx_id = NULL, status = 'Unmatched'
-         WHERE matched_tx_id = ? AND user_id = ?"
-    );
-    $releaseInvoices->execute([$transactionId, $userId]);
-    $stmt = $pdo->prepare('DELETE FROM transactions WHERE transaction_id = ? AND user_id = ?');
-    $stmt->execute([$transactionId, $userId]);
-    if ($stmt->rowCount() === 0) {
-        $pdo->rollBack();
-        json_response(['error' => 'Không tìm thấy giao dịch.'], 404);
+    try {
+        $txStmt = $pdo->prepare(
+            'SELECT transaction_type, wallet_id, counter_wallet_id
+             FROM transactions
+             WHERE transaction_id = ? AND user_id = ?
+             FOR UPDATE'
+        );
+        $txStmt->execute([$transactionId, $userId]);
+        $tx = $txStmt->fetch();
+        if (!$tx) {
+            $pdo->rollBack();
+            json_response(['error' => 'Không tìm thấy giao dịch.'], 404);
+        }
+
+        $walletIds = [];
+        if ($tx['wallet_id'] !== null) {
+            $walletIds[] = (int)$tx['wallet_id'];
+        }
+        if ($tx['counter_wallet_id'] !== null) {
+            $walletIds[] = (int)$tx['counter_wallet_id'];
+        }
+        lock_wallet_rows_for_update($pdo, $userId, $walletIds);
+
+        $releaseInvoices = $pdo->prepare(
+            "UPDATE invoices SET matched_tx_id = NULL, status = 'Unmatched'
+             WHERE matched_tx_id = ? AND user_id = ?"
+        );
+        $releaseInvoices->execute([$transactionId, $userId]);
+        $stmt = $pdo->prepare('DELETE FROM transactions WHERE transaction_id = ? AND user_id = ?');
+        $stmt->execute([$transactionId, $userId]);
+        if ($stmt->rowCount() === 0) {
+            $pdo->rollBack();
+            json_response(['error' => 'Không tìm thấy giao dịch.'], 404);
+        }
+        $pdo->commit();
+    } catch (PDOException $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
     }
-    $pdo->commit();
     audit_log($pdo, $userId, 'delete', 'transaction', (string)$transactionId);
     json_response(['success' => true]);
 }
