@@ -126,17 +126,26 @@ export const METRIC_LABELS = {
   sample_count: 'Mẫu duy nhất',
   class_count: 'Số danh mục',
   accuracy: 'Độ chính xác',
+  balanced_accuracy: 'Balanced Acc',
   macro_f1: 'Macro F1',
+  weighted_f1: 'Weighted F1',
+  minority_f1: 'F1 lớp thiểu số',
+  majority_baseline_accuracy: 'Baseline đa số',
+  imbalance_ratio: 'Tỷ lệ lệch lớp',
+  imbalance_level: 'Mức lệch lớp',
   f1: 'F1',
   series_count: 'Số chuỗi lịch sử',
   evaluations: 'Số điểm backtest',
   mae: 'MAE',
   rmse: 'RMSE',
   mape: 'MAPE',
+  naive_mae: 'MAE Baseline',
+  beats_naive: 'Tốt hơn baseline',
   confirmed: 'Báo đúng',
   false_positive: 'Báo sai',
   pending: 'Chờ phản hồi',
   evaluated_count: 'Đã đánh giá',
+  feedback_coverage: 'Độ phủ phản hồi',
   precision: 'Độ chuẩn (Precision)',
 };
 
@@ -146,12 +155,32 @@ export const METRIC_STATUS_LABELS = {
   insufficient_feedback: 'Thiếu phản hồi',
 };
 
+export const IMBALANCE_LEVEL_LABELS = {
+  balanced: 'Cân bằng',
+  moderate: 'Lệch vừa',
+  severe: 'Lệch mạnh',
+};
+
 export function formatMetricValue(key, val) {
   if (key === 'status' && METRIC_STATUS_LABELS[val]) return METRIC_STATUS_LABELS[val];
-  if (['accuracy', 'macro_f1', 'f1', 'precision', 'mape'].includes(key) && typeof val === 'number') {
+  if (key === 'imbalance_level' && IMBALANCE_LEVEL_LABELS[val]) return IMBALANCE_LEVEL_LABELS[val];
+  if (key === 'imbalance_ratio' && typeof val === 'number') return `${val}:1`;
+  if (typeof val === 'boolean') return val ? 'Có' : 'Không';
+  if ([
+    'accuracy',
+    'balanced_accuracy',
+    'macro_f1',
+    'weighted_f1',
+    'minority_f1',
+    'majority_baseline_accuracy',
+    'f1',
+    'precision',
+    'mape',
+    'feedback_coverage',
+  ].includes(key) && typeof val === 'number') {
     return `${(val * 100).toFixed(1)}%`;
   }
-  if (['mae', 'rmse'].includes(key) && typeof val === 'number' && val >= 100) {
+  if (['mae', 'rmse', 'naive_mae'].includes(key) && typeof val === 'number' && val >= 100) {
     return formatVnd(val);
   }
   return String(val);
@@ -160,7 +189,22 @@ export function formatMetricValue(key, val) {
 export function formatMetricsSummary(raw) {
   const obj = parseJsonSafe(raw);
   if (!obj || Array.isArray(obj)) return String(raw || '—');
-  const priorityKeys = ['status', 'accuracy', 'macro_f1', 'f1', 'precision', 'mae', 'rmse', 'mape', 'sample_count', 'evaluations', 'evaluated_count'];
+  const priorityKeys = [
+    'status',
+    'accuracy',
+    'balanced_accuracy',
+    'macro_f1',
+    'imbalance_ratio',
+    'f1',
+    'precision',
+    'mae',
+    'naive_mae',
+    'rmse',
+    'mape',
+    'sample_count',
+    'evaluations',
+    'evaluated_count',
+  ];
   const parts = [];
   priorityKeys.forEach((key) => {
     if (obj[key] !== undefined && obj[key] !== null && obj[key] !== '') {
@@ -169,7 +213,7 @@ export function formatMetricsSummary(raw) {
   });
   if (!parts.length) {
     Object.entries(obj).forEach(([key, val]) => {
-      if (key === 'limitation' || val === null || val === '') return;
+      if (key === 'limitation' || val === null || val === '' || typeof val === 'object') return;
       parts.push(`${METRIC_LABELS[key] || key}: ${formatMetricValue(key, val)}`);
     });
   }
@@ -205,6 +249,11 @@ export function formatAuditDetails(raw) {
     matched_tx_id: 'Khớp GD #',
     similarity_score: 'Điểm khớp',
     email: 'Email',
+    processed_rules: 'Khoản định kỳ xử lý',
+    created_count: 'GD đã tạo',
+    as_of_date: 'Tính đến ngày',
+    date_from: 'Từ ngày',
+    date_to: 'Đến ngày',
   };
   return entries.map(([k, v]) => {
     const label = labels[k] || k;
@@ -228,6 +277,15 @@ export const appState = {
   editingResource: null,
   loadedLoaders: new Set(),
   staleLoaders: new Set(),
+  pagination: {
+    txPage: 1,
+    txPerPage: 25,
+    invoicePage: 1,
+    invoicePerPage: 20,
+    adminAuditPage: 1,
+    adminErrorPage: 1,
+    adminLogPerPage: 25,
+  },
   notifications: {
     alerts: [],
     limitations: [],
@@ -236,6 +294,13 @@ export const appState = {
     lastLimitationSig: '',
   },
 };
+
+export function resetPaginationState() {
+  appState.pagination.txPage = 1;
+  appState.pagination.invoicePage = 1;
+  appState.pagination.adminAuditPage = 1;
+  appState.pagination.adminErrorPage = 1;
+}
 
 export function resetSyncFlags() {
   appState.loadedLoaders.clear();

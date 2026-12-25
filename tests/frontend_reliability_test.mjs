@@ -301,7 +301,18 @@ function setupFakeDom() {
   registerEl('input', 'typeFilter');
   registerEl('select', 'tagFilter');
   registerEl('input', 'searchFilter');
+  registerEl('input', 'dateFromFilter');
+  registerEl('input', 'dateToFilter');
+  registerEl('p', 'txListSummary');
+  registerEl('button', 'runDueRecurringBtn').disabled = true;
+  registerEl('div', 'transactionsPagination');
+  registerEl('div', 'invoicesPagination');
   registerEl('select', 'adminLogSeverity');
+  registerEl('input', 'adminLogDateFrom');
+  registerEl('input', 'adminLogDateTo');
+  registerEl('button', 'adminLogResetBtn');
+  registerEl('div', 'adminErrorLogsPagination');
+  registerEl('div', 'adminAuditLogsPagination');
 
   // Sections & sidebar links
   const sectionKeys = [
@@ -382,6 +393,11 @@ function setupFakeDom() {
     activeElement: null,
     getElementById: (id) => byId.get(id) || null,
     createElement: (tag) => new FakeElement(tag),
+    createTextNode: (text) => {
+      const node = new FakeElement('#text');
+      node.textContent = String(text ?? '');
+      return node;
+    },
     querySelector: (sel) => body.querySelector(sel),
     querySelectorAll: (sel) => body.querySelectorAll(sel),
     contains: (el) => Boolean(el),
@@ -742,4 +758,66 @@ test('9. Public-auth CSRF: bootApp stores public csrf_token and ensurePublicCsrf
   const refreshed = await dashMod.ensurePublicCsrfToken();
   assert.equal(refreshed, 'pub-csrf-002');
   assert.equal(stateMod.appState.csrfToken, 'pub-csrf-002');
+});
+
+test('10. Phase 5 UI: pagination controls, date-range filter/export sync, and due recurring button', async () => {
+  setupFakeDom();
+  stateMod.appState.csrfToken = 'csrf-p5';
+  stateMod.resetPaginationState();
+
+  // Pagination rendering & click callback
+  let requestedPage = 0;
+  uiMod.renderPagination(
+    'transactionsPagination',
+    { page: 2, per_page: 25, total: 60, total_pages: 3, has_prev: true, has_next: true },
+    (p) => { requestedPage = p; },
+    'giao dịch'
+  );
+  const pgEl = document.getElementById('transactionsPagination');
+  assert.equal(pgEl.hidden, false);
+  assert.match(pgEl.textContent, /26–50 \/ 60 giao dịch \(trang 2\/3\)/);
+  const nextBtn = pgEl.querySelectorAll('button').find((b) => b.textContent === 'Sau');
+  assert.ok(nextBtn && !nextBtn.disabled);
+  nextBtn.click();
+  assert.equal(requestedPage, 3);
+
+  // Date-range filter updates export links and sends date_from/date_to + page/per_page
+  document.getElementById('dateFromFilter').value = '2026-02-01';
+  document.getElementById('dateToFilter').value = '2026-02-28';
+  userMod.updateExportLinks();
+  assert.match(document.getElementById('exportCsvLink').href, /date_from=2026-02-01&date_to=2026-02-28/);
+
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).includes('transactions.php')) {
+      return jsonResponse({
+        transactions: [],
+        pagination: { page: 1, per_page: 25, total: 0, total_pages: 1 },
+        invoices: [],
+        invoice_pagination: { page: 1, per_page: 20, total: 0, total_pages: 1 },
+        reconcile_candidates: [],
+      });
+    }
+    if (String(url).includes('resource=recurring')) {
+      return jsonResponse({
+        due_count: 2,
+        recurring: [
+          { rule_id: 1, name: 'Internet', amount: 250000, frequency: 'monthly', next_run_date: '2026-12-01', is_active: 1, is_due: 1 },
+        ],
+      });
+    }
+    return jsonResponse({});
+  };
+
+  await userMod.loadTransactions();
+  assert.match(urls[0], /date_from=2026-02-01/);
+  assert.match(urls[0], /date_to=2026-02-28/);
+  assert.match(urls[0], /page=1/);
+  assert.match(urls[0], /per_page=25/);
+
+  await userMod.loadRecurring();
+  const dueBtn = document.getElementById('runDueRecurringBtn');
+  assert.equal(dueBtn.disabled, false);
+  assert.match(dueBtn.textContent, /Ghi nhận đến hạn \(2\)/);
 });

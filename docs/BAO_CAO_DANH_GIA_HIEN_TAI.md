@@ -3,24 +3,24 @@
 - Ngày đánh giá: 25/12/2026
 - Nhánh làm việc: `ui-redesign`
 - Commit baseline ban đầu: `47068f1d7f9aa1375eced4d2c027920978999e0c`
-- Commit mới nhất đã lưu: `6988bda` (`giaidoan3` — đã gồm GĐ 0, GĐ 1A, GĐ 2, GĐ 3A–3D)
-- Thay đổi chưa commit (working tree): **GĐ 4** và **GĐ 1B (hoàn tất GĐ 1)** (`api/security_policy.php`, `api/bootstrap.php`, `api/auth.php`, `api/invoice_file.php`, `.htaccess`, `.env.example`, `index.html`, `assets/js/dashboard.js`, `assets/js/modules/*.js`, `tests/security_policy_test.php`, `tests/phase1_security_live_test.php`, `tests/frontend_reliability_test.mjs`, `tests/esm_loader.mjs`, cùng cập nhật helper login public-CSRF ở 5 file test live GĐ 2–3)
+- Commit mới nhất đã lưu: `316f357` (`gd01234` — đã gồm trọn vẹn GĐ 0, 1, 2, 3, 4)
+- Thay đổi chưa commit (working tree): **GĐ 5 — ML/OCR và nghiệp vụ nâng cao** (`python/ocr_reconcile.py`, `python/test_ocr_reconcile.py`, `python/finance_ml.py`, `python/test_finance_ml.py`, `api/recurring_service.php`, `scripts/run_recurring.php`, `api/resources.php`, `api/transactions.php`, `api/export.php`, `api/admin.php`, `.htaccess`, `index.html`, `assets/css/style.css`, `assets/js/dashboard.js`, `assets/js/modules/{state,ui,user_workspace,admin_console}.js`, `tests/recurring_service_test.php`, `tests/phase5_live_test.php`, `tests/frontend_reliability_test.mjs`)
 - Phạm vi: toàn bộ cây dự án, giao diện, backend API, bảo mật, CSDL, ML/OCR, Docker và tài liệu hiện có
 - Trạng thái: **báo cáo duy nhất hiện hành**
 
 ## 0. Tóm tắt tiến độ hiện tại (Đọc nhanh)
 
-> **Mốc hiện tại:** Đã **hoàn thành trọn vẹn Giai đoạn 0, 1, 2, 3 và 4** *(GĐ 1B và GĐ 4 đang nằm trong working tree, chờ người dùng tự commit trên git)*. Giai đoạn tiếp theo là **Giai đoạn 5 — ML/OCR và nghiệp vụ nâng cao**.
+> **Mốc hiện tại:** Đã **hoàn thành trọn vẹn Giai đoạn 0, 1, 2, 3, 4 và 5** *(GĐ 0–4 đã commit ở `316f357`; GĐ 5 đang nằm trong working tree, chờ người dùng tự commit trên git)*. Giai đoạn tiếp theo là **Giai đoạn 6 — Backup, restore và vận hành**.
 
 | Giai đoạn | Nội dung | Trạng thái | Ghi chú / File kiểm chứng |
 |---|---|---|---|
-| **GĐ 0** | Chốt baseline & test matrix | ✅ Hoàn thành (static) | Static baseline pass; live DB/E2E đầy đủ bổ sung ở GĐ 7 |
-| **GĐ 1** | Bảo mật nền & session | ✅ Hoàn thành (1A, 1B) | 1A (`tests/session_timeout_test.php`) + 1B: CSRF login/register, Origin/Referer policy, proxy-safe IP/rate limit, thu hồi phiên chéo thiết bị khi đổi mật khẩu, CSP/HSTS, `tests/security_policy_test.php` + `tests/phase1_security_live_test.php` (8/8 live MySQL PASS), 0 CSP violation trên browser thật — chưa commit |
-| **GĐ 2** | Authorization & data isolation | ✅ Hoàn thành (2A, 2B) | `tests/authorization_live_test.php` PASS |
-| **GĐ 3** | Data integrity & logic tài chính | ✅ Hoàn thành (3A–3D) | Đã commit đầy đủ ở `6988bda` (`tests/transfer_live_test.php`, `category_delete_live_test.php`, `get_mutation_live_test.php`, `money_limit_test.php`, `transaction_transfer_live_test.php`) |
-| **GĐ 4** | UI/UX & frontend reliability | ✅ Hoàn thành | Tách 6 module ES trong `assets/js/modules/`, refresh chọn lọc theo section/resource, chống double-submit, xử lý lỗi logout & network, `tests/frontend_reliability_test.mjs` (9/9 PASS), live browser desktop/tablet/mobile PASS (0 lỗi console) — chưa commit |
-| **GĐ 5** | ML/OCR & nghiệp vụ nâng cao | ⬜ Chưa làm | Bước kế tiếp: OCR fixture mở rộng, recurring execution, pagination & lọc ngày |
-| **GĐ 6** | Backup, restore & vận hành | ⬜ Chưa làm | Script backup/restore MySQL, retention, cron, checklist production |
+| **GĐ 0** | Chốt baseline & test matrix | ✅ Hoàn thành (static) | Đã commit (`316f357`); live DB/E2E tổng kết ở GĐ 7 |
+| **GĐ 1** | Bảo mật nền & session | ✅ Hoàn thành (1A, 1B) | Đã commit (`316f357`): idle/absolute timeout live, CSRF login/register, Origin/Referer, proxy-safe IP/rate limit, cross-device revoke, CSP/HSTS (`tests/phase1_security_live_test.php` 8/8 PASS) |
+| **GĐ 2** | Authorization & data isolation | ✅ Hoàn thành (2A, 2B) | Đã commit (`316f357`): `tests/authorization_live_test.php` PASS |
+| **GĐ 3** | Data integrity & logic tài chính | ✅ Hoàn thành (3A–3D) | Đã commit (`316f357`): transfer lock, category delete guard, GET read-only, money limit & concurrency tests PASS |
+| **GĐ 4** | UI/UX & frontend reliability | ✅ Hoàn thành | Đã commit (`316f357`): 6 ES modules, lazy/targeted refresh, anti double-submit, logout/network error UX |
+| **GĐ 5** | ML/OCR & nghiệp vụ nâng cao | ✅ Hoàn thành | OCR pipeline + fixture ảnh mờ/PDF nhiều trang, ML class-imbalance metrics (Balanced Acc, Macro/Weighted/Minority F1, per-class, Naive Forecast baseline) kiểm chứng DB thật, recurring execution API + CLI job chống trùng, pagination & lọc khoảng ngày (`tests/phase5_live_test.php`, `tests/recurring_service_test.php`, Python 23/23, Node 10/10, browser E2E PASS) — chưa commit |
+| **GĐ 6** | Backup, restore & vận hành | ⬜ Chưa làm | Bước kế tiếp: script backup/restore MySQL, retention, scheduler, restore drill, checklist production |
 | **GĐ 7** | Regression, E2E & release | ⬜ Chưa làm | Full live integration + browser E2E + release checklist |
 
 *(Ghi chú: Đợt nâng cấp giao diện riêng trong `docs/UI_REDESIGN_LOG.md` đã hoàn tất 8/8 giai đoạn.)*
@@ -892,6 +892,60 @@ Giai đoạn 0 được xem là hoàn thành cho phần baseline static. Live My
 - ML metrics không bị thổi phồng.
 - Recurring có luồng ghi nhận có kiểm soát.
 - Pagination không làm mất dữ liệu.
+
+#### Kết quả thực hiện Giai đoạn 5
+
+**Trạng thái:** PASS — Giai đoạn 5 đã hoàn thành (đang nằm trong working tree, chờ người dùng tự thao tác git).
+
+**Thay đổi chính**
+
+- **OCR pipeline & bộ fixture mở rộng (`python/ocr_reconcile.py`, `python/test_ocr_reconcile.py`)**:
+  - Mở rộng `parse_amount()` hỗ trợ nhiều định dạng tiền Việt (`150k`, `150,5k`, `1.5tr`, `2,25 triệu`, `350 nghìn`, khoảng trắng ngăn nghìn `1 250 000 VNĐ`, hậu tố `,-` và `/-`, chặn ghép nhầm chuỗi tách rời như `15 20`).
+  - Mở rộng `parse_invoice_date()` hỗ trợ thêm `05 Thg 12 2026`, `Th11`, `YYYY.MM.DD` và kiểm tra tính hợp lệ lịch.
+  - Cải thiện `parse_invoice_lines()` phân biệt từ khóa tổng mạnh/phụ, loại trừ dòng nhiễu (`Tổng đài`, `Tiền khách đưa`, `Tiền thối`, `Chiết khấu`), hỗ trợ bố cục 2 dòng (nhãn trên, số tiền dưới).
+  - Thêm `preprocess_image_for_ocr()` bằng Pillow (grayscale, upscale ảnh độ phân giải thấp bằng LANCZOS, lọc nhiễu MedianFilter, autocontrast, sharpen) kèm cờ cảnh báo `low_quality_warning`.
+  - Hỗ trợ PDF nhiều trang: ưu tiên lớp text nhúng của hóa đơn điện tử trước khi fallback sang OCR ảnh, giới hạn số trang xử lý (`OCR_MAX_PDF_PAGES`, mặc định 5), trả `pages_processed` và `total_pages`, báo lỗi rõ cho PDF mã hóa / 0 trang.
+- **Đánh giá ML tách rõ class imbalance & kiểm chứng trên DB thật (`python/finance_ml.py`, `python/test_finance_ml.py`, `assets/js/modules/state.js`, `assets/js/modules/admin_console.js`)**:
+  - `evaluate_category_model()` bổ sung `balanced_accuracy`, `weighted_f1`, `minority_f1`, `majority_baseline_accuracy`, `imbalance_ratio`, `imbalance_level`, `underrepresented_classes` và bảng `per_class` (`support`, `precision`, `recall`, `f1`), cảnh báo trung thực khi dữ liệu lệch lớp thay vì chỉ hiển thị `accuracy`.
+  - `evaluate_forecast_model()` bổ sung baseline `naive_mae` (tháng liền trước) và `beats_naive` để phát hiện ngay khi OLS chưa vượt baseline.
+  - `evaluate_anomaly_model()` bổ sung `feedback_coverage` và cảnh báo cỡ mẫu nhỏ khi `evaluated_count < 5`.
+  - **Kết quả kiểm chứng thực tế trên MySQL (`quanly_thuchi`)**:
+    - *Category*: 94 mẫu duy nhất / 12 danh mục (từ 1.023 bản ghi thô); `imbalance_ratio = 26:1` (`severe`), `accuracy = 92.6%`, nhưng `balanced_accuracy = 63.9%`, `macro_f1 = 65.0%`, `minority_f1 = 40.0%` — lộ rõ các lớp ít mẫu (`Giáo dục`, `Y tế` chỉ 1 mẫu; `Freelance`, `Thưởng` 2 mẫu).
+    - *Forecast*: 5 chuỗi / 40 điểm backtest; `MAE = 5.534.751 đ`, `MAPE = 22.8%`, `naive_mae = 5.134.650 đ` (`beats_naive = false`) — báo rõ giới hạn tuyến tính đơn biến.
+    - *Anomaly*: 6 cảnh báo `pending`, 0 phản hồi (`status = insufficient_feedback`, `feedback_coverage = 0%`).
+  - Giao diện Admin ML (`#adminRetrainCard`) hiển thị đầy đủ các chỉ số mới và bảng chi tiết `per_class`.
+- **Luồng ghi nhận khoản chi định kỳ có kiểm soát (`api/recurring_service.php`, `api/resources.php`, `scripts/run_recurring.php`, `index.html`, `assets/js/modules/user_workspace.js`, `assets/js/dashboard.js`)**:
+  - `advance_recurring_date()` tính kỳ kế tiếp an toàn cuối tháng (`31/01 -> 28/02` hoặc `29/02` năm nhuận, `29/02 -> 28/02` năm thường).
+  - `execute_recurring_rules()` chạy trong DB transaction (`FOR UPDATE` khóa rule và ví), chống trùng tuyệt đối bằng `external_fingerprint = sha256("recurring:{userId}:{ruleId}:{date}")` (tận dụng `uq_transactions_fingerprint`), tự tắt `is_active = FALSE` khi vượt `end_date`.
+  - API `POST api/resources.php?resource=recurring` (`action=execute`) hỗ trợ ghi nhận 1 kỳ của 1 khoản hoặc ghi nhận hàng loạt các khoản đến hạn; `GET` trả thêm `is_due` và `due_count`.
+  - CLI job `scripts/run_recurring.php` (`--dry-run`, `--date=YYYY-MM-DD`, `--user-id=N`) sẵn sàng cho cron/Task Scheduler; chặn truy cập HTTP vào `scripts/` và `tests/` trong `.htaccess`.
+  - UI thêm nút **Ghi nhận đến hạn (N)** và nút **Ghi nhận** theo từng dòng kèm modal xác nhận.
+- **Phân trang & lọc theo khoảng ngày tùy chọn (`api/transactions.php`, `api/export.php`, `api/admin.php`, `index.html`, `assets/css/style.css`, `assets/js/modules/{state,ui,user_workspace,admin_console}.js`, `assets/js/dashboard.js`)**:
+  - `api/transactions.php`: hỗ trợ `date_from`/`date_to` (validate định dạng và `date_from <= date_to`, ưu tiên hơn `month`), phân trang độc lập cho `transactions` (`page`, `per_page`, `pagination`) và `invoices` (`invoice_page`, `invoice_per_page`, `invoice_pagination`), tự clamp trang cuối.
+  - `api/export.php`: đồng bộ lọc `date_from`/`date_to` khi xuất CSV/JSON.
+  - `api/admin.php?action=logs`: hỗ trợ `date_from`/`date_to` và phân trang độc lập `audit_page`/`error_page` (`audit_pagination`, `error_pagination`).
+  - UI bổ sung ô lọc khoảng ngày và thanh phân trang dùng chung `renderPagination()` cho 4 bảng (Sổ giao dịch, Hóa đơn, Nhật ký lỗi, Nhật ký kiểm toán).
+
+**Kiểm tra**
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `python -m unittest discover -s python -p "test_*.py"` | PASS — 23/23 tests (OCR fixtures/ảnh mờ/PDF nhiều trang + ML class imbalance & baselines + CSV) |
+| `php tests/recurring_service_test.php` | PASS — 12/12 assertions |
+| `php tests/phase5_live_test.php` (live PHP + MySQL) | PASS — Recurring API/CLI idempotency, pagination 13/13 không trùng/không sót + clamp page, lọc khoảng ngày + export, admin logs pagination, đánh giá 3 model ML trên DB thật |
+| `node --test tests/frontend_reliability_test.mjs` | PASS — 10/10 tests (DOM ID 100%, pagination, date-range/export sync, recurring button) |
+| Regression live GĐ 1–3 (`phase1_security`, `authorization`, `transfer`, `category_delete`, `get_mutation`, `transaction_transfer`) | PASS — 6/6 suites |
+| PHP syntax toàn project (`api/`, `config/`, `database/`, `scripts/`, `tests/`) | PASS — 32/32 files |
+| JS syntax (`node --check` cho `dashboard.js` và 6 `modules/*.js`) | PASS — 7/7 files |
+| Trình duyệt thật (`http://127.0.0.1:8097/`, desktop `1440x900`) | PASS — 0 lỗi console, 0 request >= 400, 0 tràn ngang; xác minh lọc khoảng ngày 258 GD/11 trang → chuyển trang 2 → đặt lại, nút `Ghi nhận đến hạn (4)`, Admin ML hiển thị đủ metrics imbalance + bảng 12 lớp `per_class`, Admin logs phân trang 183 bản ghi |
+
+**Cổng xác nhận Giai đoạn 5**
+
+- [x] OCR test có tập fixture rõ ràng (tiền Việt, ngày, ảnh chất lượng thấp, PDF nhiều trang).
+- [x] ML metrics không bị thổi phồng, tách rõ class imbalance & baseline, đã kiểm chứng trên DB thật.
+- [x] Recurring có luồng ghi nhận có kiểm soát (API + CLI job + UI) và chống trùng tuyệt đối.
+- [x] Pagination không làm mất dữ liệu / không trùng, có lọc khoảng ngày đồng bộ với export & admin logs.
+- [x] Giai đoạn 5 đã hoàn thành.
 
 ### Giai đoạn 6 — Backup, restore và vận hành
 

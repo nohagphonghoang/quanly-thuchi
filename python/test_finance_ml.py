@@ -134,6 +134,49 @@ class FinanceMlTests(unittest.TestCase):
         })
         self.assertEqual(anom_metrics["status"], "evaluated")
         self.assertEqual(anom_metrics["precision"], 0.75)
+        self.assertAlmostEqual(anom_metrics["feedback_coverage"], 0.6667, places=4)
+        self.assertIn("còn nhỏ", anom_metrics["limitation"])
+
+    def test_evaluate_category_reports_class_imbalance_and_per_class_metrics(self):
+        imbalanced_samples = [
+            {"description": f"Ăn trưa cơm phần món {i}", "category": "Ăn uống"}
+            for i in range(12)
+        ] + [
+            {"description": "Đổ xăng xe máy Petrolimex", "category": "Đi lại"},
+            {"description": "Đặt Grab đi công tác", "category": "Đi lại"},
+            {"description": "Khám nha khoa định kỳ", "category": "Y tế"},
+        ]
+
+        metrics = evaluate({"model_type": "category", "samples": imbalanced_samples})
+
+        self.assertEqual(metrics["status"], "evaluated")
+        self.assertEqual(metrics["imbalance_level"], "severe")
+        self.assertEqual(metrics["imbalance_ratio"], 12.0)
+        self.assertEqual(metrics["majority_baseline_accuracy"], 0.8)
+        self.assertIn("Y tế", metrics["underrepresented_classes"])
+        self.assertIsNotNone(metrics["balanced_accuracy"])
+        self.assertIsNotNone(metrics["weighted_f1"])
+        self.assertIsNotNone(metrics["minority_f1"])
+        self.assertEqual(len(metrics["per_class"]), 3)
+        self.assertEqual(metrics["per_class"][0]["category"], "Ăn uống")
+        self.assertEqual(metrics["per_class"][0]["support"], 12)
+        self.assertIn("lệch lớp", metrics["limitation"])
+
+    def test_evaluate_forecast_compares_against_naive_baseline(self):
+        trend_metrics = evaluate({
+            "model_type": "forecast",
+            "series": [[100, 120, 140, 160, 180, 200]],
+        })
+        self.assertEqual(trend_metrics["mae"], 0.0)
+        self.assertEqual(trend_metrics["naive_mae"], 20.0)
+        self.assertTrue(trend_metrics["beats_naive"])
+
+        flat_shock = evaluate({
+            "model_type": "forecast",
+            "series": [[100, 100, 100, 500, 500, 500]],
+        })
+        self.assertIsNotNone(flat_shock["naive_mae"])
+        self.assertIn("beats_naive", flat_shock)
 
 
 if __name__ == "__main__":

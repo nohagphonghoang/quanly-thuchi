@@ -4,17 +4,18 @@
 
 Xem chi tiết tại `docs/BAO_CAO_DANH_GIA_HIEN_TAI.md` (mục `0. Tóm tắt tiến độ hiện tại`).
 
-- **Nhánh hiện tại:** `ui-redesign` (commit gần nhất: `6988bda` — `giaidoan3`).
+- **Nhánh hiện tại:** `ui-redesign` (commit gần nhất: `316f357` — `gd01234`).
 - **Đã hoàn thành:**
-  - **GĐ 0** (Baseline & test matrix — phần static)
-  - **GĐ 1** (Bảo mật nền & session — **đã xong đủ 1A + 1B**: idle/absolute timeout live-tested, CSRF login/register, Origin/Referer, proxy-safe IP/rate limit, thu hồi phiên chéo thiết bị khi đổi mật khẩu, CSP/HSTS — `tests/security_policy_test.php`, `tests/session_timeout_test.php`, `tests/phase1_security_live_test.php` PASS, 0 CSP violation trên browser thật — 1B chưa commit)
-  - **GĐ 2** (Authorization & data isolation — 2A, 2B — `tests/authorization_live_test.php` PASS)
-  - **GĐ 3** (Data integrity & logic tài chính — đủ 3A–3D, đã commit ở `6988bda`)
-  - **GĐ 4** (UI/UX & frontend reliability — tách 6 module ES trong `assets/js/modules/`, refresh chọn lọc theo section/resource, chống double-submit, xử lý lỗi logout & network, `tests/frontend_reliability_test.mjs` 9/9 PASS, live browser desktop/tablet/mobile PASS — chưa commit)
+  - **GĐ 0** (Baseline & test matrix — đã commit ở `316f357`)
+  - **GĐ 1** (Bảo mật nền & session — 1A + 1B, đã commit ở `316f357`)
+  - **GĐ 2** (Authorization & data isolation — 2A, 2B, đã commit ở `316f357`)
+  - **GĐ 3** (Data integrity & logic tài chính — 3A–3D, đã commit ở `316f357`)
+  - **GĐ 4** (UI/UX & frontend reliability — 6 ES modules, lazy/targeted refresh, đã commit ở `316f357`)
+  - **GĐ 5** (ML/OCR & nghiệp vụ nâng cao — OCR pipeline + fixture ảnh mờ/PDF nhiều trang, ML đánh giá class imbalance & kiểm chứng DB thật, luồng thực thi recurring API + CLI job chống trùng + UI, phân trang & lọc khoảng ngày cho Transactions/Invoices/Export/Admin Logs; Python 23/23, Node 10/10, live MySQL GĐ 1–5 & browser E2E PASS — chưa commit)
   - *Nâng cấp UI (`docs/UI_REDESIGN_LOG.md`): đã hoàn tất 8/8 giai đoạn.*
 - **Chưa hoàn thành / Tiếp theo:**
-  - Người dùng tự commit các thay đổi **GĐ 4** và **GĐ 1B** đang nằm trong working tree.
-  - **GĐ 5** (ML/OCR & recurring) → **GĐ 6** (Backup/restore) → **GĐ 7** (Regression, E2E & release).
+  - Người dùng tự commit các thay đổi **GĐ 5** đang nằm trong working tree.
+  - **GĐ 6** (Backup, restore & vận hành) → **GĐ 7** (Regression, E2E & release).
 
 ## [LOCKED - OK]
 

@@ -5,6 +5,7 @@ import {
   initialsOf,
   localDate,
   localMonth,
+  resetPaginationState,
   resetSyncFlags,
 } from './modules/state.js';
 import {
@@ -42,6 +43,7 @@ import {
 } from './modules/charts.js';
 import {
   ensureUserSectionFresh,
+  executeDueRecurringRules,
   getSelectedTagIds,
   handleMonthFilterChange,
   refreshAfterPlanningChange,
@@ -75,6 +77,7 @@ export function resetUiToLogin(message = '', type = 'info') {
   appState.chartsDirty = false;
   appState.editingResource = null;
   resetSyncFlags();
+  resetPaginationState();
   resetLoaderSequences();
   resetInFlightTasks();
   appState.notifications = {
@@ -95,6 +98,8 @@ export function resetUiToLogin(message = '', type = 'info') {
     'simulationResult', 'olsComparison', 'adminRetrainCard',
     'accountResult', 'csvResult', 'jsonResult', 'invoiceResult',
     'insightBox', 'forecastLimitations',
+    'transactionsPagination', 'invoicesPagination',
+    'adminErrorLogsPagination', 'adminAuditLogsPagination',
   ].forEach(clearElement);
 
   const simBox = document.getElementById('simulationResult');
@@ -124,7 +129,7 @@ export function resetUiToLogin(message = '', type = 'info') {
     if (el) el.textContent = text;
   });
 
-  ['typeFilter', 'tagFilter', 'searchFilter', 'adminLogSeverity'].forEach((id) => {
+  ['typeFilter', 'tagFilter', 'searchFilter', 'dateFromFilter', 'dateToFilter', 'adminLogSeverity', 'adminLogDateFrom', 'adminLogDateTo'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
@@ -230,6 +235,7 @@ export async function handleLogout(triggerBtn = null) {
 
 export async function showApp(payload) {
   resetSyncFlags();
+  resetPaginationState();
   resetLoaderSequences();
   appState.user = payload.user;
   appState.permissions = payload.permissions || [];
@@ -522,24 +528,52 @@ export function bindEvents() {
     handleMonthFilterChange().catch(reportApiError);
   });
 
+  const triggerTxFilterReload = (buttonEl = null) => {
+    const dateFrom = (document.getElementById('dateFromFilter')?.value || '').trim();
+    const dateTo = (document.getElementById('dateToFilter')?.value || '').trim();
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      setError('Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.');
+      return;
+    }
+    appState.pagination.txPage = 1;
+    updateExportLinks();
+    if (buttonEl) {
+      withButtonLoading(buttonEl, 'Đang lọc...', () => refreshUserLoaders(['transactions']));
+    } else {
+      refreshUserLoaders(['transactions']);
+    }
+  };
+
   document.getElementById('transactionFilter')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
-    withButtonLoading(submitBtn, 'Đang lọc...', () => refreshUserLoaders(['transactions']));
+    triggerTxFilterReload(submitBtn);
   });
   document.getElementById('typeFilter')?.addEventListener('change', () => {
-    refreshUserLoaders(['transactions']);
+    triggerTxFilterReload();
   });
   const tagFilterEl = document.getElementById('tagFilter');
   tagFilterEl?.addEventListener('change', () => {
-    refreshUserLoaders(['transactions']);
+    triggerTxFilterReload();
+  });
+  document.getElementById('dateFromFilter')?.addEventListener('change', () => {
+    triggerTxFilterReload();
+  });
+  document.getElementById('dateToFilter')?.addEventListener('change', () => {
+    triggerTxFilterReload();
   });
   document.getElementById('resetTxFilterBtn')?.addEventListener('click', () => {
     const typeEl = document.getElementById('typeFilter');
     const searchEl = document.getElementById('searchFilter');
+    const dateFromEl = document.getElementById('dateFromFilter');
+    const dateToEl = document.getElementById('dateToFilter');
     if (typeEl) typeEl.value = '';
     if (tagFilterEl) tagFilterEl.value = '';
     if (searchEl) searchEl.value = '';
+    if (dateFromEl) dateFromEl.value = '';
+    if (dateToEl) dateToEl.value = '';
+    appState.pagination.txPage = 1;
+    updateExportLinks();
     refreshUserLoaders(['transactions']);
   });
 
@@ -784,6 +818,11 @@ export function bindEvents() {
     });
   });
 
+  const runDueRecurringBtn = document.getElementById('runDueRecurringBtn');
+  runDueRecurringBtn?.addEventListener('click', () => {
+    executeDueRecurringRules(runDueRecurringBtn);
+  });
+
   document.getElementById('recurringForm')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -887,7 +926,29 @@ export function bindEvents() {
 
   // Admin Console events
   document.getElementById('refreshAdminBtn')?.addEventListener('click', refreshAdminConsole);
-  document.getElementById('adminLogSeverity')?.addEventListener('change', () => {
+  const triggerAdminLogFilter = () => {
+    const from = (document.getElementById('adminLogDateFrom')?.value || '').trim();
+    const to = (document.getElementById('adminLogDateTo')?.value || '').trim();
+    if (from && to && from > to) {
+      setError('Ngày bắt đầu lọc nhật ký phải nhỏ hơn hoặc bằng ngày kết thúc.');
+      return;
+    }
+    appState.pagination.adminAuditPage = 1;
+    appState.pagination.adminErrorPage = 1;
+    refreshAdminLoaders(['adminLogs']);
+  };
+  document.getElementById('adminLogSeverity')?.addEventListener('change', triggerAdminLogFilter);
+  document.getElementById('adminLogDateFrom')?.addEventListener('change', triggerAdminLogFilter);
+  document.getElementById('adminLogDateTo')?.addEventListener('change', triggerAdminLogFilter);
+  document.getElementById('adminLogResetBtn')?.addEventListener('click', () => {
+    const sevEl = document.getElementById('adminLogSeverity');
+    const fromEl = document.getElementById('adminLogDateFrom');
+    const toEl = document.getElementById('adminLogDateTo');
+    if (sevEl) sevEl.value = '';
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    appState.pagination.adminAuditPage = 1;
+    appState.pagination.adminErrorPage = 1;
     refreshAdminLoaders(['adminLogs']);
   });
 

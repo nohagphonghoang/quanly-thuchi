@@ -752,6 +752,71 @@ export function renderUploadPreview(input) {
   preview.hidden = false;
 }
 
+export function renderPagination(containerId, pagination, onPageChange, itemLabel = 'mục') {
+  const container = typeof containerId === 'string' ? document.getElementById(containerId) : containerId;
+  if (!container) return;
+  container.replaceChildren();
+
+  const total = Number(pagination?.total ?? 0);
+  const page = Math.max(1, Number(pagination?.page ?? 1));
+  const perPage = Math.max(1, Number(pagination?.per_page ?? 25));
+  const totalPages = Math.max(1, Number(pagination?.total_pages ?? 1));
+
+  if (total <= 0) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+
+  const start = (page - 1) * perPage + 1;
+  const end = Math.min(total, page * perPage);
+
+  const info = document.createElement('div');
+  info.className = 'pagination-info small text-secondary';
+  info.textContent = `Hiển thị ${start}–${end} / ${total} ${itemLabel} (trang ${page}/${totalPages})`;
+  container.append(info);
+
+  if (totalPages <= 1) return;
+
+  const nav = document.createElement('div');
+  nav.className = 'pagination-controls d-flex flex-wrap align-items-center gap-1';
+  nav.setAttribute('role', 'navigation');
+  nav.setAttribute('aria-label', `Phân trang ${itemLabel}`);
+
+  const makeBtn = (label, targetPage, { disabled = false, active = false, ariaLabel = '' } = {}) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `btn btn-sm ${active ? 'btn-primary' : 'btn-outline-secondary'}`;
+    btn.textContent = label;
+    btn.disabled = disabled || active;
+    if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+    if (active) btn.setAttribute('aria-current', 'page');
+    if (!disabled && !active && typeof onPageChange === 'function') {
+      btn.addEventListener('click', () => onPageChange(targetPage));
+    }
+    return btn;
+  };
+
+  nav.append(makeBtn('Trước', page - 1, { disabled: page <= 1, ariaLabel: 'Trang trước' }));
+
+  const pagesToShow = new Set([1, totalPages, page - 1, page, page + 1]);
+  const sortedPages = [...pagesToShow].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+  let lastPage = 0;
+  sortedPages.forEach((p) => {
+    if (lastPage && p - lastPage > 1) {
+      const dots = document.createElement('span');
+      dots.className = 'px-1 small text-secondary';
+      dots.textContent = '…';
+      nav.append(dots);
+    }
+    nav.append(makeBtn(String(p), p, { active: p === page, ariaLabel: `Trang ${p}` }));
+    lastPage = p;
+  });
+
+  nav.append(makeBtn('Sau', page + 1, { disabled: page >= totalPages, ariaLabel: 'Trang sau' }));
+  container.append(nav);
+}
+
 export function initUploadDropzones() {
   document.querySelectorAll('.upload-dropzone[data-upload-for]').forEach((zone) => {
     const input = document.getElementById(zone.dataset.uploadFor);

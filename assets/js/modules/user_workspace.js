@@ -20,6 +20,7 @@ import {
   createEmptyStateNode,
   getModalInstance,
   renderAlertsCenter,
+  renderPagination,
   renderTableEmptyState,
   renderTableErrorState,
   renderTableSkeleton,
@@ -35,8 +36,20 @@ import { renderCharts } from './charts.js';
 
 export function updateExportLinks() {
   const monthInput = document.getElementById('monthFilter');
+  const dateFromInput = document.getElementById('dateFromFilter');
+  const dateToInput = document.getElementById('dateToFilter');
   const month = monthInput ? monthInput.value : '';
-  const suffix = month ? `&month=${encodeURIComponent(month)}` : '';
+  const dateFrom = dateFromInput ? dateFromInput.value.trim() : '';
+  const dateTo = dateToInput ? dateToInput.value.trim() : '';
+
+  const query = new URLSearchParams();
+  if (dateFrom || dateTo) {
+    if (dateFrom) query.set('date_from', dateFrom);
+    if (dateTo) query.set('date_to', dateTo);
+  } else if (month) {
+    query.set('month', month);
+  }
+  const suffix = query.toString() ? `&${query.toString()}` : '';
   const csvLink = document.getElementById('exportCsvLink');
   const jsonLink = document.getElementById('exportJsonLink');
   if (csvLink) csvLink.href = `api/export.php?format=csv${suffix}`;
@@ -475,16 +488,45 @@ export async function reconcileInvoice(invoiceId, transactionId, triggerBtn = nu
 export async function loadTransactions() {
   const seq = beginLoaderRequest('transactions');
   const month = document.getElementById('monthFilter')?.value || '';
+  const dateFrom = (document.getElementById('dateFromFilter')?.value || '').trim();
+  const dateTo = (document.getElementById('dateToFilter')?.value || '').trim();
   const type = document.getElementById('typeFilter')?.value || '';
   const tagId = document.getElementById('tagFilter')?.value || '';
   const query = (document.getElementById('searchFilter')?.value || '').trim();
-  const params = new URLSearchParams({ month });
+  const params = new URLSearchParams();
+  if (dateFrom || dateTo) {
+    if (dateFrom) params.set('date_from', dateFrom);
+    if (dateTo) params.set('date_to', dateTo);
+  } else if (month) {
+    params.set('month', month);
+  }
   if (type) params.set('type', type);
   if (tagId) params.set('tag_id', tagId);
   if (query) params.set('q', query);
+  params.set('page', String(appState.pagination.txPage));
+  params.set('per_page', String(appState.pagination.txPerPage));
+  params.set('invoice_page', String(appState.pagination.invoicePage));
+  params.set('invoice_per_page', String(appState.pagination.invoicePerPage));
 
   const payload = await requestJson(`api/transactions.php?${params.toString()}`);
   if (!isLatestLoaderRequest('transactions', seq)) return;
+
+  if (payload.pagination && payload.pagination.page) {
+    appState.pagination.txPage = Number(payload.pagination.page);
+  }
+  if (payload.invoice_pagination && payload.invoice_pagination.page) {
+    appState.pagination.invoicePage = Number(payload.invoice_pagination.page);
+  }
+
+  const summaryEl = document.getElementById('txListSummary');
+  if (summaryEl) {
+    const totalTx = Number(payload.pagination?.total ?? payload.transactions.length);
+    if (dateFrom || dateTo) {
+      summaryEl.textContent = `Đang lọc theo khoảng ngày ${dateFrom || '...'} → ${dateTo || '...'} (${totalTx} giao dịch).`;
+    } else {
+      summaryEl.textContent = `Tổng ${totalTx} giao dịch khớp bộ lọc trong kỳ ${month || 'hiện tại'}.`;
+    }
+  }
 
   const body = document.getElementById('transactionRows');
   if (body) {
@@ -567,7 +609,25 @@ export async function loadTransactions() {
     }
     applyResponsiveTableLabels(body);
   }
+  renderPagination(
+    'transactionsPagination',
+    payload.pagination || { page: 1, per_page: appState.pagination.txPerPage, total: payload.transactions.length, total_pages: 1 },
+    (nextPage) => {
+      appState.pagination.txPage = nextPage;
+      refreshUserLoaders(['transactions']);
+    },
+    'giao dịch'
+  );
   renderReconciliation(payload.invoices || [], payload.reconcile_candidates || []);
+  renderPagination(
+    'invoicesPagination',
+    payload.invoice_pagination || { page: 1, per_page: appState.pagination.invoicePerPage, total: (payload.invoices || []).length, total_pages: 1 },
+    (nextPage) => {
+      appState.pagination.invoicePage = nextPage;
+      refreshUserLoaders(['transactions']);
+    },
+    'hóa đơn'
+  );
   markLoaderFresh('transactions');
 }
 
@@ -834,12 +894,75 @@ export async function loadBudgets() {
   markLoaderFresh('budgets');
 }
 
+export async function executeRecurringRule(rule, triggerBtn = null) {
+  const ok = await confirmAction(
+    `Ghi nhận khoản chi định kỳ "${rule.name}" (${formatVnd(rule.amount)}) cho kỳ ${rule.next_run_date}? Ngày kỳ tiếp theo sẽ tự động được cập nhật.`,
+    {
+      title: 'Ghi nhận giao dịch định kỳ',
+      confirmLabel: 'Ghi nhận kỳ này',
+    }
+  );
+  if (!ok) return;
+
+  await withButtonLoading(triggerBtn, 'Đang ghi...', async () => {
+    try {
+      const payload = await requestJson('api/resources.php?resource=recurring', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'execute', rule_id: Number(rule.rule_id) }),
+      });
+      setSuccess(payload.message || 'Đã ghi nhận giao dịch định kỳ.');
+      await refreshAfterUserMutation(['recurring'], ['transactions', 'wallets', 'dashboard', 'forecast', 'anomalies']);
+    } catch (error) {
+      reportApiError(error);
+    }
+  }, `execute-recurring:${rule.rule_id}`);
+}
+
+export async function executeDueRecurringRules(triggerBtn = null) {
+  const ok = await confirmAction(
+    'Ghi nhận toàn bộ các khoản chi định kỳ đã đến hạn tính đến hôm nay thành giao dịch chi thực tế? Các kỳ đã ghi nhận sẽ tự động bỏ qua để không tạo trùng.',
+    {
+      title: 'Ghi nhận các khoản định kỳ đến hạn',
+      confirmLabel: 'Thực thi ngay',
+    }
+  );
+  if (!ok) return;
+
+  await withButtonLoading(triggerBtn, 'Đang xử lý...', async () => {
+    try {
+      const payload = await requestJson('api/resources.php?resource=recurring', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'execute' }),
+      });
+      setSuccess(payload.message || 'Đã xử lý các khoản định kỳ đến hạn.');
+      await refreshAfterUserMutation(['recurring'], ['transactions', 'wallets', 'dashboard', 'forecast', 'anomalies']);
+    } catch (error) {
+      reportApiError(error);
+    }
+  }, 'execute-recurring:due');
+}
+
 export async function loadRecurring() {
   const seq = beginLoaderRequest('recurring');
   const recRes = await requestJson('api/resources.php?resource=recurring');
   if (!isLatestLoaderRequest('recurring', seq)) return;
 
   const recurring = recRes.recurring || [];
+  const dueCount = Number(recRes.due_count ?? recurring.filter((r) => Number(r.is_due) === 1).length);
+  const runDueBtn = document.getElementById('runDueRecurringBtn');
+  if (runDueBtn) {
+    runDueBtn.disabled = dueCount <= 0;
+    runDueBtn.replaceChildren();
+    const icon = document.createElement('i');
+    icon.className = 'bi bi-play-circle me-1';
+    runDueBtn.append(icon, document.createTextNode(dueCount > 0 ? `Ghi nhận đến hạn (${dueCount})` : 'Ghi nhận đến hạn'));
+    runDueBtn.title = dueCount > 0
+      ? `Có ${dueCount} khoản định kỳ đến hạn cần ghi nhận`
+      : 'Hiện chưa có khoản định kỳ nào đến hạn';
+  }
+
   const freqLabels = { weekly: 'Hàng tuần', monthly: 'Hàng tháng', quarterly: 'Hàng quý', yearly: 'Hàng năm' };
   const recBody = document.getElementById('recurringRows');
   if (recBody) {
@@ -850,10 +973,19 @@ export async function loadRecurring() {
       recurring.forEach((r) => {
         const row = recBody.insertRow();
         const nameCell = row.insertCell();
-        const titleEl = document.createElement('div');
+        const titleRow = document.createElement('div');
+        titleRow.className = 'd-flex flex-wrap align-items-center gap-1';
+        const titleEl = document.createElement('span');
         titleEl.className = 'fw-semibold';
         titleEl.textContent = r.name;
-        nameCell.append(titleEl);
+        titleRow.append(titleEl);
+        if (Number(r.is_due)) {
+          const dueBadge = document.createElement('span');
+          dueBadge.className = 'status-badge status-warning';
+          dueBadge.textContent = 'Đến hạn';
+          titleRow.append(dueBadge);
+        }
+        nameCell.append(titleRow);
         if (!Number(r.is_active) || r.end_date) {
           const metaEl = document.createElement('small');
           metaEl.className = 'text-secondary d-block';
@@ -870,6 +1002,14 @@ export async function loadRecurring() {
         amt.textContent = formatVnd(r.amount);
         const act = row.insertCell();
         act.className = 'text-end text-nowrap';
+        if (Number(r.is_active)) {
+          const runBtn = document.createElement('button');
+          runBtn.type = 'button';
+          runBtn.className = 'btn btn-sm btn-outline-success me-1';
+          runBtn.textContent = 'Ghi nhận';
+          runBtn.addEventListener('click', () => executeRecurringRule(r, runBtn));
+          act.append(runBtn);
+        }
         const edit = document.createElement('button');
         edit.type = 'button';
         edit.className = 'btn btn-sm btn-outline-primary me-1';
@@ -1315,6 +1455,8 @@ export async function ensureUserSectionFresh(sectionKey) {
 }
 
 export async function handleMonthFilterChange() {
+  appState.pagination.txPage = 1;
+  appState.pagination.invoicePage = 1;
   updateExportLinks();
   markLoadersStale(MONTH_SCOPED_LOADERS);
   const activeRequired = USER_SECTION_LOADERS[appState.activeSection] || [];

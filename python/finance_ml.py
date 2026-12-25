@@ -268,7 +268,15 @@ def evaluate_category_model(samples: list[dict[str, Any]]) -> dict[str, Any]:
             "sample_count": n,
             "class_count": len(classes),
             "accuracy": None,
+            "balanced_accuracy": None,
             "macro_f1": None,
+            "weighted_f1": None,
+            "minority_f1": None,
+            "majority_baseline_accuracy": None,
+            "imbalance_ratio": None,
+            "imbalance_level": None,
+            "underrepresented_classes": [],
+            "per_class": [],
             "limitation": "Cần tối thiểu 6 mẫu duy nhất thuộc ít nhất 2 danh mục để đánh giá kiểm thử chéo.",
         }
 
@@ -302,15 +310,72 @@ def evaluate_category_model(samples: list[dict[str, Any]]) -> dict[str, Any]:
                 fp[pred] += 1
                 fn[actual] += 1
 
+    supports = {cls: len(by_class[cls]) for cls in classes}
+    max_support = max(supports.values())
+    min_support = min(supports.values())
+    imbalance_ratio = round(max_support / max(min_support, 1), 2)
+    if imbalance_ratio >= 4.0:
+        imbalance_level = "severe"
+    elif imbalance_ratio >= 2.0:
+        imbalance_level = "moderate"
+    else:
+        imbalance_level = "balanced"
+
+    majority_baseline_accuracy = round(max_support / n, 4)
+    underrepresented_classes = [cls for cls in classes if supports[cls] < 2]
+    avg_support = n / len(classes)
+
     f1_scores: list[float] = []
+    recalls: list[float] = []
+    minority_f1_scores: list[float] = []
+    weighted_f1_sum = 0.0
+    per_class: list[dict[str, Any]] = []
+
     for cls in classes:
+        support = supports[cls]
         precision = tp[cls] / (tp[cls] + fp[cls]) if (tp[cls] + fp[cls]) > 0 else 0.0
         recall = tp[cls] / (tp[cls] + fn[cls]) if (tp[cls] + fn[cls]) > 0 else 0.0
         f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
         f1_scores.append(f1)
+        recalls.append(recall)
+        weighted_f1_sum += f1 * support
+        if support < avg_support:
+            minority_f1_scores.append(f1)
+        per_class.append({
+            "category": cls,
+            "support": support,
+            "precision": round(precision, 4),
+            "recall": round(recall, 4),
+            "f1": round(f1, 4),
+        })
+
+    per_class.sort(key=lambda item: (-item["support"], item["category"]))
 
     accuracy = round(correct / n, 4)
+    balanced_accuracy = round(sum(recalls) / len(recalls), 4) if recalls else 0.0
     macro_f1 = round(sum(f1_scores) / len(f1_scores), 4) if f1_scores else 0.0
+    weighted_f1 = round(weighted_f1_sum / n, 4) if n > 0 else 0.0
+    minority_f1 = (
+        round(sum(minority_f1_scores) / len(minority_f1_scores), 4)
+        if minority_f1_scores else None
+    )
+
+    limitations: list[str] = []
+    if n < 30:
+        limitations.append("Số mẫu duy nhất nhỏ (< 30); chỉ số đánh giá có thể biến động khi có thêm dữ liệu.")
+    if imbalance_level != "balanced":
+        limitations.append(
+            f"Dữ liệu lệch lớp ({imbalance_level}, tỷ lệ {imbalance_ratio}:1); nên ưu tiên Macro F1 và Balanced Accuracy thay vì Accuracy thuần."
+        )
+    if underrepresented_classes:
+        limitations.append(
+            f"Có {len(underrepresented_classes)} danh mục chỉ có 1 mẫu duy nhất ({', '.join(underrepresented_classes[:3])}) nên không thể đánh giá đủ trong CV."
+        )
+    if accuracy <= majority_baseline_accuracy:
+        limitations.append(
+            f"Accuracy ({round(accuracy * 100, 1)}%) chưa vượt baseline lớp đa số ({round(majority_baseline_accuracy * 100, 1)}%)."
+        )
+
     return {
         "algorithm": "multinomial_naive_bayes",
         "status": "evaluated",
@@ -319,11 +384,16 @@ def evaluate_category_model(samples: list[dict[str, Any]]) -> dict[str, Any]:
         "sample_count": n,
         "class_count": len(classes),
         "accuracy": accuracy,
+        "balanced_accuracy": balanced_accuracy,
         "macro_f1": macro_f1,
-        "limitation": (
-            "Số mẫu duy nhất nhỏ (< 30); chỉ số đánh giá có thể biến động khi có thêm dữ liệu."
-            if n < 30 else ""
-        ),
+        "weighted_f1": weighted_f1,
+        "minority_f1": minority_f1,
+        "majority_baseline_accuracy": majority_baseline_accuracy,
+        "imbalance_ratio": imbalance_ratio,
+        "imbalance_level": imbalance_level,
+        "underrepresented_classes": underrepresented_classes,
+        "per_class": per_class,
+        "limitation": " ".join(limitations),
     }
 
 
@@ -331,6 +401,7 @@ def evaluate_forecast_model(series_list: list[list[float]]) -> dict[str, Any]:
     abs_errors: list[float] = []
     sq_errors: list[float] = []
     pct_errors: list[float] = []
+    naive_abs_errors: list[float] = []
     used_series = 0
 
     for raw_series in series_list:
@@ -345,6 +416,7 @@ def evaluate_forecast_model(series_list: list[list[float]]) -> dict[str, Any]:
             err = abs(actual - predicted)
             abs_errors.append(err)
             sq_errors.append(err ** 2)
+            naive_abs_errors.append(abs(actual - history[-1]))
             if actual > 0:
                 pct_errors.append(err / actual)
 
@@ -357,12 +429,21 @@ def evaluate_forecast_model(series_list: list[list[float]]) -> dict[str, Any]:
             "mae": None,
             "rmse": None,
             "mape": None,
+            "naive_mae": None,
+            "beats_naive": None,
             "limitation": "Cần ít nhất 1 chuỗi lịch sử có từ 4 tháng trở lên để backtest dự báo.",
         }
 
     mae = round(sum(abs_errors) / len(abs_errors), 2)
     rmse = round(math.sqrt(sum(sq_errors) / len(sq_errors)), 2)
     mape = round(sum(pct_errors) / len(pct_errors), 4) if pct_errors else None
+    naive_mae = round(sum(naive_abs_errors) / len(naive_abs_errors), 2)
+    beats_naive = mae < naive_mae
+    limitation = (
+        "Mô hình tuyến tính đơn biến không nắm bắt đột biến bất thường; kết hợp với phân lớp định kỳ/mùa vụ."
+    )
+    if not beats_naive:
+        limitation += " Trên tập backtest hiện tại, sai số OLS chưa thấp hơn baseline tháng liền trước."
     return {
         "algorithm": "linear_regression_ols",
         "status": "evaluated",
@@ -371,9 +452,9 @@ def evaluate_forecast_model(series_list: list[list[float]]) -> dict[str, Any]:
         "mae": mae,
         "rmse": rmse,
         "mape": mape,
-        "limitation": (
-            "Mô hình tuyến tính đơn biến không nắm bắt đột biến bất thường; kết hợp với phân lớp định kỳ/mùa vụ."
-        ),
+        "naive_mae": naive_mae,
+        "beats_naive": beats_naive,
+        "limitation": limitation,
     }
 
 
@@ -382,6 +463,8 @@ def evaluate_anomaly_model(feedback_counts: dict[str, Any]) -> dict[str, Any]:
     false_positive = int(feedback_counts.get("false_positive", 0) or 0)
     pending = int(feedback_counts.get("pending", 0) or 0)
     evaluated = confirmed + false_positive
+    total_alerts = evaluated + pending
+    feedback_coverage = round(evaluated / total_alerts, 4) if total_alerts > 0 else 0.0
     if evaluated == 0:
         return {
             "algorithm": "modified_zscore_mad",
@@ -390,10 +473,14 @@ def evaluate_anomaly_model(feedback_counts: dict[str, Any]) -> dict[str, Any]:
             "false_positive": false_positive,
             "pending": pending,
             "evaluated_count": 0,
+            "feedback_coverage": feedback_coverage,
             "precision": None,
             "limitation": "Chưa có phản hồi Đúng/Sai từ người dùng để tính Precision thực tế.",
         }
     precision = round(confirmed / evaluated, 4)
+    limitation = "Precision tính trên cảnh báo đã phản hồi; chưa đo được Recall do không có nhãn đầy đủ cho giao dịch bình thường."
+    if evaluated < 5:
+        limitation += f" Số lượng phản hồi còn nhỏ ({evaluated} cảnh báo), độ bất định cao."
     return {
         "algorithm": "modified_zscore_mad",
         "status": "evaluated",
@@ -401,8 +488,9 @@ def evaluate_anomaly_model(feedback_counts: dict[str, Any]) -> dict[str, Any]:
         "false_positive": false_positive,
         "pending": pending,
         "evaluated_count": evaluated,
+        "feedback_coverage": feedback_coverage,
         "precision": precision,
-        "limitation": "Precision tính trên cảnh báo đã phản hồi; chưa đo được Recall do không có nhãn đầy đủ cho giao dịch bình thường.",
+        "limitation": limitation,
     }
 
 

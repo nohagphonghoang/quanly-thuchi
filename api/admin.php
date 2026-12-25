@@ -60,44 +60,136 @@ if ($method === 'GET' && $action === 'users') {
 
 if ($method === 'GET' && $action === 'logs') {
     require_permission('admin.logs');
-    $limit = filter_var($_GET['limit'] ?? 50, FILTER_VALIDATE_INT);
-    $limit = $limit ? max(10, min(200, $limit)) : 50;
+    $perPageRaw = $_GET['per_page'] ?? $_GET['limit'] ?? 50;
+    $perPage = filter_var($perPageRaw, FILTER_VALIDATE_INT);
+    if ($perPage === false || $perPage < 1) {
+        json_response(['error' => 'Số dòng mỗi trang không hợp lệ.'], 400);
+    }
+    $perPage = max(5, min(200, (int)$perPage));
+
+    $auditPage = filter_var($_GET['audit_page'] ?? 1, FILTER_VALIDATE_INT);
+    $errorPage = filter_var($_GET['error_page'] ?? 1, FILTER_VALIDATE_INT);
+    if ($auditPage === false || $auditPage < 1 || $errorPage === false || $errorPage < 1) {
+        json_response(['error' => 'Số trang nhật ký không hợp lệ.'], 400);
+    }
+
     $severity = is_string($_GET['severity'] ?? null) ? trim((string)$_GET['severity']) : '';
+    if ($severity !== '' && !in_array($severity, ['info', 'warning', 'error', 'critical'], true)) {
+        json_response(['error' => 'Mức độ lỗi không hợp lệ.'], 400);
+    }
+
+    $dateFromValue = $_GET['date_from'] ?? '';
+    $dateToValue = $_GET['date_to'] ?? '';
+    if (!is_string($dateFromValue) || !is_string($dateToValue)) {
+        json_response(['error' => 'Khoảng ngày lọc nhật ký không hợp lệ.'], 400);
+    }
+    $dateFrom = trim($dateFromValue);
+    $dateTo = trim($dateToValue);
+    if ($dateFrom !== '' && !is_valid_date($dateFrom)) {
+        json_response(['error' => 'Ngày bắt đầu phải có định dạng YYYY-MM-DD hợp lệ.'], 400);
+    }
+    if ($dateTo !== '' && !is_valid_date($dateTo)) {
+        json_response(['error' => 'Ngày kết thúc phải có định dạng YYYY-MM-DD hợp lệ.'], 400);
+    }
+    if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+        json_response(['error' => 'Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.'], 400);
+    }
+
+    $auditWhere = [];
+    $auditParams = [];
+    if ($dateFrom !== '') {
+        $auditWhere[] = 'a.created_at >= ?';
+        $auditParams[] = $dateFrom . ' 00:00:00';
+    }
+    if ($dateTo !== '') {
+        $auditWhere[] = 'a.created_at <= ?';
+        $auditParams[] = $dateTo . ' 23:59:59';
+    }
+    $auditWhereSql = $auditWhere ? ('WHERE ' . implode(' AND ', $auditWhere)) : '';
+
+    $auditCountStmt = $pdo->prepare("SELECT COUNT(*) FROM audit_logs a {$auditWhereSql}");
+    $auditCountStmt->execute($auditParams);
+    $auditTotal = (int)$auditCountStmt->fetchColumn();
+    $auditTotalPages = max(1, (int)ceil($auditTotal / $perPage));
+    $auditPage = min((int)$auditPage, $auditTotalPages);
+    $auditOffset = ($auditPage - 1) * $perPage;
 
     $auditStmt = $pdo->prepare(
-        'SELECT a.log_id, a.user_id, u.email, a.action, a.entity_type, a.entity_id, a.details, a.ip_address, a.created_at
+        "SELECT a.log_id, a.user_id, u.email, a.action, a.entity_type, a.entity_id, a.details, a.ip_address, a.created_at
          FROM audit_logs a
          LEFT JOIN users u ON u.user_id = a.user_id
+         {$auditWhereSql}
          ORDER BY a.created_at DESC, a.log_id DESC
-         LIMIT ?'
+         LIMIT ? OFFSET ?"
     );
-    $auditStmt->bindValue(1, $limit, PDO::PARAM_INT);
+    $idx = 1;
+    foreach ($auditParams as $val) {
+        $auditStmt->bindValue($idx++, $val);
+    }
+    $auditStmt->bindValue($idx++, $perPage, PDO::PARAM_INT);
+    $auditStmt->bindValue($idx++, $auditOffset, PDO::PARAM_INT);
     $auditStmt->execute();
     $audit = $auditStmt->fetchAll();
 
-    if ($severity !== '' && in_array($severity, ['info', 'warning', 'error', 'critical'], true)) {
-        $errorStmt = $pdo->prepare(
-            'SELECT error_id, user_id, severity, source, message, context, created_at
-             FROM system_error_logs
-             WHERE severity = ?
-             ORDER BY created_at DESC, error_id DESC
-             LIMIT ?'
-        );
-        $errorStmt->bindValue(1, $severity);
-        $errorStmt->bindValue(2, $limit, PDO::PARAM_INT);
-        $errorStmt->execute();
-    } else {
-        $errorStmt = $pdo->prepare(
-            'SELECT error_id, user_id, severity, source, message, context, created_at
-             FROM system_error_logs
-             ORDER BY created_at DESC, error_id DESC
-             LIMIT ?'
-        );
-        $errorStmt->bindValue(1, $limit, PDO::PARAM_INT);
-        $errorStmt->execute();
+    $errorWhere = [];
+    $errorParams = [];
+    if ($severity !== '') {
+        $errorWhere[] = 'severity = ?';
+        $errorParams[] = $severity;
     }
+    if ($dateFrom !== '') {
+        $errorWhere[] = 'created_at >= ?';
+        $errorParams[] = $dateFrom . ' 00:00:00';
+    }
+    if ($dateTo !== '') {
+        $errorWhere[] = 'created_at <= ?';
+        $errorParams[] = $dateTo . ' 23:59:59';
+    }
+    $errorWhereSql = $errorWhere ? ('WHERE ' . implode(' AND ', $errorWhere)) : '';
+
+    $errorCountStmt = $pdo->prepare("SELECT COUNT(*) FROM system_error_logs {$errorWhereSql}");
+    $errorCountStmt->execute($errorParams);
+    $errorTotal = (int)$errorCountStmt->fetchColumn();
+    $errorTotalPages = max(1, (int)ceil($errorTotal / $perPage));
+    $errorPage = min((int)$errorPage, $errorTotalPages);
+    $errorOffset = ($errorPage - 1) * $perPage;
+
+    $errorStmt = $pdo->prepare(
+        "SELECT error_id, user_id, severity, source, message, context, created_at
+         FROM system_error_logs
+         {$errorWhereSql}
+         ORDER BY created_at DESC, error_id DESC
+         LIMIT ? OFFSET ?"
+    );
+    $eIdx = 1;
+    foreach ($errorParams as $val) {
+        $errorStmt->bindValue($eIdx++, $val);
+    }
+    $errorStmt->bindValue($eIdx++, $perPage, PDO::PARAM_INT);
+    $errorStmt->bindValue($eIdx++, $errorOffset, PDO::PARAM_INT);
+    $errorStmt->execute();
     $errors = $errorStmt->fetchAll();
-    json_response(['audit' => $audit, 'errors' => $errors]);
+
+    json_response([
+        'audit' => $audit,
+        'audit_pagination' => [
+            'page' => $auditPage,
+            'per_page' => $perPage,
+            'total' => $auditTotal,
+            'total_pages' => $auditTotalPages,
+            'has_prev' => $auditPage > 1,
+            'has_next' => $auditPage < $auditTotalPages,
+        ],
+        'errors' => $errors,
+        'error_pagination' => [
+            'page' => $errorPage,
+            'per_page' => $perPage,
+            'total' => $errorTotal,
+            'total_pages' => $errorTotalPages,
+            'has_prev' => $errorPage > 1,
+            'has_next' => $errorPage < $errorTotalPages,
+        ],
+    ]);
 }
 
 if ($method === 'GET' && $action === 'categories') {

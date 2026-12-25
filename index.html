@@ -12,7 +12,7 @@
   <link href="assets/css/responsive.css?v=20261225-p3" rel="stylesheet">
   <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
   <script src="assets/vendor/chartjs/chart.umd.min.js" defer></script>
-  <script type="module" src="assets/js/dashboard.js?v=20261225-p4"></script>
+  <script type="module" src="assets/js/dashboard.js?v=20261225-p5"></script>
 </head>
 <body>
 
@@ -371,9 +371,11 @@
               <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
                 <div>
                   <h2 class="section-title mb-0">Danh sách giao dịch trong kỳ</h2>
-                  <p class="section-sub">Tối đa 500 giao dịch mới nhất khớp bộ lọc.</p>
+                  <p id="txListSummary" class="section-sub">Hỗ trợ lọc theo tháng, khoảng ngày tùy chọn và phân trang đầy đủ.</p>
                 </div>
                 <form id="transactionFilter" class="filter-bar">
+                  <input id="dateFromFilter" class="form-control form-control-sm filter-date-input" type="date" aria-label="Từ ngày" title="Lọc từ ngày (ưu tiên hơn tháng)">
+                  <input id="dateToFilter" class="form-control form-control-sm filter-date-input" type="date" aria-label="Đến ngày" title="Lọc đến ngày (ưu tiên hơn tháng)">
                   <select id="typeFilter" class="form-select form-select-sm filter-select-compact" aria-label="Loại giao dịch">
                     <option value="">Tất cả loại</option>
                     <option value="Thu">Thu nhập</option>
@@ -394,6 +396,7 @@
                   <tbody id="transactionRows"><tr class="table-empty-row"><td colspan="7" class="text-center text-secondary py-4">Đang tải giao dịch...</td></tr></tbody>
                 </table>
               </div>
+              <div id="transactionsPagination" class="pagination-bar mt-3" hidden></div>
             </div>
           </article>
         </section>
@@ -417,6 +420,7 @@
                   <tbody id="invoiceRows"><tr class="table-empty-row"><td colspan="6" class="text-center text-secondary py-4">Chưa có hóa đơn.</td></tr></tbody>
                 </table>
               </div>
+              <div id="invoicesPagination" class="pagination-bar mt-3" hidden></div>
             </div>
           </article>
         </section>
@@ -490,7 +494,12 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title mb-2">Khoản chi định kỳ</h2>
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h2 class="section-title mb-0">Khoản chi định kỳ</h2>
+                    <button id="runDueRecurringBtn" class="btn btn-outline-success btn-sm" type="button" disabled>
+                      <i class="bi bi-play-circle me-1"></i>Ghi nhận đến hạn
+                    </button>
+                  </div>
                   <form id="recurringForm" class="form-panel planning-form planning-form-3 mb-3">
                     <div class="planning-field">
                       <label class="form-label" for="recurringName">Tên khoản chi</label>
@@ -766,21 +775,28 @@
             <div class="card-body">
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <h2 class="section-title mb-0">Nhật ký lỗi hệ thống</h2>
-                <select id="adminLogSeverity" class="form-select form-select-sm filter-select-compact" aria-label="Lọc mức độ lỗi">
-                  <option value="">Tất cả mức độ</option>
-                  <option value="critical">critical</option>
-                  <option value="error">error</option>
-                  <option value="warning">warning</option>
-                  <option value="info">info</option>
-                </select>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <input id="adminLogDateFrom" class="form-control form-control-sm filter-date-input" type="date" aria-label="Nhật ký từ ngày" title="Lọc nhật ký từ ngày">
+                  <input id="adminLogDateTo" class="form-control form-control-sm filter-date-input" type="date" aria-label="Nhật ký đến ngày" title="Lọc nhật ký đến ngày">
+                  <select id="adminLogSeverity" class="form-select form-select-sm filter-select-compact" aria-label="Lọc mức độ lỗi">
+                    <option value="">Tất cả mức độ</option>
+                    <option value="critical">critical</option>
+                    <option value="error">error</option>
+                    <option value="warning">warning</option>
+                    <option value="info">info</option>
+                  </select>
+                  <button id="adminLogResetBtn" class="btn btn-outline-secondary btn-sm" type="button" title="Đặt lại bộ lọc nhật ký">Đặt lại</button>
+                </div>
               </div>
               <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th>Thời gian</th><th>Mức độ</th><th>Nguồn</th><th data-priority="primary" data-wrap="true">Thông điệp</th></tr></thead><tbody id="adminErrorLogsRows"></tbody></table></div>
+              <div id="adminErrorLogsPagination" class="pagination-bar mt-3" hidden></div>
             </div>
           </article>
           <article class="card surface-card">
             <div class="card-body">
               <h2 class="section-title mb-2">Nhật ký kiểm toán (Audit Logs)</h2>
               <div class="table-responsive table-shell"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th>Thời gian</th><th data-wrap="true">Người dùng</th><th data-priority="primary">Hành động</th><th>Đối tượng</th><th data-priority="low">IP</th><th data-wrap="true" data-priority="low">Chi tiết</th></tr></thead><tbody id="adminAuditLogsRows"></tbody></table></div>
+              <div id="adminAuditLogsPagination" class="pagination-bar mt-3" hidden></div>
             </div>
           </article>
         </section>

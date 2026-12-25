@@ -96,12 +96,39 @@ if ($method === 'GET') {
     $where = ['t.user_id = ?'];
     $params = [$userId];
 
+    $dateFromValue = $_GET['date_from'] ?? '';
+    $dateToValue = $_GET['date_to'] ?? '';
+    if (!is_string($dateFromValue) || !is_string($dateToValue)) {
+        json_response(['error' => 'Khoảng ngày lọc không hợp lệ.'], 400);
+    }
+    $dateFrom = trim($dateFromValue);
+    $dateTo = trim($dateToValue);
+    if ($dateFrom !== '' && !is_valid_date($dateFrom)) {
+        json_response(['error' => 'Ngày bắt đầu phải có định dạng YYYY-MM-DD hợp lệ.'], 400);
+    }
+    if ($dateTo !== '' && !is_valid_date($dateTo)) {
+        json_response(['error' => 'Ngày kết thúc phải có định dạng YYYY-MM-DD hợp lệ.'], 400);
+    }
+    if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+        json_response(['error' => 'Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.'], 400);
+    }
+
     $monthValue = $_GET['month'] ?? '';
     if (!is_string($monthValue)) {
         json_response(['error' => 'Tháng không hợp lệ.'], 400);
     }
     $month = trim($monthValue);
-    if ($month !== '') {
+
+    if ($dateFrom !== '' || $dateTo !== '') {
+        if ($dateFrom !== '') {
+            $where[] = 't.transaction_date >= ?';
+            $params[] = $dateFrom;
+        }
+        if ($dateTo !== '') {
+            $where[] = 't.transaction_date <= ?';
+            $params[] = $dateTo;
+        }
+    } elseif ($month !== '') {
         if (!is_valid_month($month)) {
             json_response(['error' => 'Tháng phải có định dạng YYYY-MM.'], 400);
         }
@@ -138,14 +165,41 @@ if ($method === 'GET') {
     }
 
     $tagIdValue = $_GET['tag_id'] ?? '';
+    $resolvedTagId = null;
     if ($tagIdValue !== '' && $tagIdValue !== null) {
         $tagId = filter_var($tagIdValue, FILTER_VALIDATE_INT);
         if (!$tagId || $tagId < 1) {
             json_response(['error' => 'Mã thẻ (tag) không hợp lệ.'], 400);
         }
+        $resolvedTagId = (int)$tagId;
         $where[] = 'EXISTS (SELECT 1 FROM transaction_tags tt WHERE tt.transaction_id = t.transaction_id AND tt.tag_id = ?)';
-        $params[] = (int)$tagId;
+        $params[] = $resolvedTagId;
     }
+
+    $pageRaw = $_GET['page'] ?? 1;
+    $page = filter_var($pageRaw, FILTER_VALIDATE_INT);
+    if ($page === false || $page < 1) {
+        json_response(['error' => 'Số trang không hợp lệ.'], 400);
+    }
+    $perPageRaw = $_GET['per_page'] ?? 50;
+    $perPage = filter_var($perPageRaw, FILTER_VALIDATE_INT);
+    if ($perPage === false || $perPage < 1) {
+        json_response(['error' => 'Số dòng mỗi trang không hợp lệ.'], 400);
+    }
+    $perPage = max(1, min(200, (int)$perPage));
+
+    $whereClause = implode(' AND ', $where);
+    $countSql = 'SELECT COUNT(*)
+                 FROM transactions t
+                 LEFT JOIN categories c ON c.category_id = t.category_id
+                 LEFT JOIN wallets w ON w.wallet_id = t.wallet_id
+                 WHERE ' . $whereClause;
+    $countStmt = $pdo->prepare($countSql);
+    $countStmt->execute($params);
+    $totalTransactions = (int)$countStmt->fetchColumn();
+    $totalPages = max(1, (int)ceil($totalTransactions / $perPage));
+    $page = min((int)$page, $totalPages);
+    $offset = ($page - 1) * $perPage;
 
     $sql = 'SELECT t.transaction_id, t.transaction_date, t.transaction_type, t.amount,
                    t.description, t.reconcile_status, t.wallet_id, t.counter_wallet_id,
@@ -155,11 +209,17 @@ if ($method === 'GET') {
             LEFT JOIN categories c ON c.category_id = t.category_id
             LEFT JOIN wallets w ON w.wallet_id = t.wallet_id
             LEFT JOIN wallets cw ON cw.wallet_id = t.counter_wallet_id
-            WHERE ' . implode(' AND ', $where) . '
+            WHERE ' . $whereClause . '
             ORDER BY t.transaction_date DESC, t.transaction_id DESC
-            LIMIT 500';
+            LIMIT ? OFFSET ?';
     $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
+    $paramIdx = 1;
+    foreach ($params as $val) {
+        $stmt->bindValue($paramIdx++, $val);
+    }
+    $stmt->bindValue($paramIdx++, $perPage, PDO::PARAM_INT);
+    $stmt->bindValue($paramIdx++, $offset, PDO::PARAM_INT);
+    $stmt->execute();
     $transactions = $stmt->fetchAll();
 
     if ($transactions) {
@@ -186,6 +246,25 @@ if ($method === 'GET') {
         unset($tx);
     }
 
+    $invPageRaw = $_GET['invoice_page'] ?? 1;
+    $invPage = filter_var($invPageRaw, FILTER_VALIDATE_INT);
+    if ($invPage === false || $invPage < 1) {
+        json_response(['error' => 'Số trang hóa đơn không hợp lệ.'], 400);
+    }
+    $invPerPageRaw = $_GET['invoice_per_page'] ?? 20;
+    $invPerPage = filter_var($invPerPageRaw, FILTER_VALIDATE_INT);
+    if ($invPerPage === false || $invPerPage < 1) {
+        json_response(['error' => 'Số hóa đơn mỗi trang không hợp lệ.'], 400);
+    }
+    $invPerPage = max(1, min(100, (int)$invPerPage));
+
+    $invCountStmt = $pdo->prepare('SELECT COUNT(*) FROM invoices WHERE user_id = ?');
+    $invCountStmt->execute([$userId]);
+    $totalInvoices = (int)$invCountStmt->fetchColumn();
+    $invTotalPages = max(1, (int)ceil($totalInvoices / $invPerPage));
+    $invPage = min((int)$invPage, $invTotalPages);
+    $invOffset = ($invPage - 1) * $invPerPage;
+
     $invoiceStmt = $pdo->prepare(
         'SELECT i.invoice_id, i.matched_tx_id, i.vendor_name, i.invoice_date, i.total_amount,
                 i.ocr_confidence, i.similarity_score, i.status, i.file_path,
@@ -196,9 +275,12 @@ if ($method === 'GET') {
          LEFT JOIN transactions mt ON mt.transaction_id = i.matched_tx_id AND mt.user_id = i.user_id
          WHERE i.user_id = ?
          ORDER BY i.invoice_id DESC
-         LIMIT 100'
+         LIMIT ? OFFSET ?'
     );
-    $invoiceStmt->execute([$userId]);
+    $invoiceStmt->bindValue(1, $userId, PDO::PARAM_INT);
+    $invoiceStmt->bindValue(2, $invPerPage, PDO::PARAM_INT);
+    $invoiceStmt->bindValue(3, $invOffset, PDO::PARAM_INT);
+    $invoiceStmt->execute();
     $invoiceBaseDir = realpath(__DIR__ . '/../uploads/invoices');
     $invoices = [];
     foreach ($invoiceStmt->fetchAll() as $invRow) {
@@ -232,7 +314,31 @@ if ($method === 'GET') {
 
     json_response([
         'transactions' => $transactions,
+        'pagination' => [
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $totalTransactions,
+            'total_pages' => $totalPages,
+            'has_prev' => $page > 1,
+            'has_next' => $page < $totalPages,
+        ],
         'invoices' => $invoices,
+        'invoice_pagination' => [
+            'page' => $invPage,
+            'per_page' => $invPerPage,
+            'total' => $totalInvoices,
+            'total_pages' => $invTotalPages,
+            'has_prev' => $invPage > 1,
+            'has_next' => $invPage < $invTotalPages,
+        ],
+        'filters' => [
+            'month' => $month,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'type' => $type,
+            'tag_id' => $resolvedTagId,
+            'q' => $search,
+        ],
         'reconcile_candidates' => $candidateStmt->fetchAll(),
     ]);
 }

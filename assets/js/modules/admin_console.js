@@ -18,6 +18,7 @@ import {
 import {
   applyResponsiveTableLabels,
   confirmAction,
+  renderPagination,
   renderTableEmptyState,
   renderTableErrorState,
   renderTableSkeleton,
@@ -349,9 +350,27 @@ export async function loadAdminLabels() {
 export async function loadAdminLogs() {
   const seq = beginLoaderRequest('adminLogs');
   const severity = document.getElementById('adminLogSeverity')?.value || '';
-  const query = severity ? `&severity=${encodeURIComponent(severity)}` : '';
-  const payload = await requestJson(`api/admin.php?action=logs&limit=50${query}`);
+  const dateFrom = (document.getElementById('adminLogDateFrom')?.value || '').trim();
+  const dateTo = (document.getElementById('adminLogDateTo')?.value || '').trim();
+  const params = new URLSearchParams({
+    action: 'logs',
+    per_page: String(appState.pagination.adminLogPerPage),
+    audit_page: String(appState.pagination.adminAuditPage),
+    error_page: String(appState.pagination.adminErrorPage),
+  });
+  if (severity) params.set('severity', severity);
+  if (dateFrom) params.set('date_from', dateFrom);
+  if (dateTo) params.set('date_to', dateTo);
+
+  const payload = await requestJson(`api/admin.php?${params.toString()}`);
   if (!isLatestLoaderRequest('adminLogs', seq)) return;
+
+  if (payload.audit_pagination && payload.audit_pagination.page) {
+    appState.pagination.adminAuditPage = Number(payload.audit_pagination.page);
+  }
+  if (payload.error_pagination && payload.error_pagination.page) {
+    appState.pagination.adminErrorPage = Number(payload.error_pagination.page);
+  }
 
   const errBody = document.getElementById('adminErrorLogsRows');
   if (errBody) {
@@ -369,6 +388,15 @@ export async function loadAdminLogs() {
       applyResponsiveTableLabels(errBody);
     }
   }
+  renderPagination(
+    'adminErrorLogsPagination',
+    payload.error_pagination || { page: 1, per_page: appState.pagination.adminLogPerPage, total: payload.errors.length, total_pages: 1 },
+    (nextPage) => {
+      appState.pagination.adminErrorPage = nextPage;
+      refreshAdminLoaders(['adminLogs']);
+    },
+    'bản ghi lỗi'
+  );
 
   const auditBody = document.getElementById('adminAuditLogsRows');
   if (auditBody) {
@@ -390,6 +418,15 @@ export async function loadAdminLogs() {
       applyResponsiveTableLabels(auditBody);
     }
   }
+  renderPagination(
+    'adminAuditLogsPagination',
+    payload.audit_pagination || { page: 1, per_page: appState.pagination.adminLogPerPage, total: payload.audit.length, total_pages: 1 },
+    (nextPage) => {
+      appState.pagination.adminAuditPage = nextPage;
+      refreshAdminLoaders(['adminLogs']);
+    },
+    'nhật ký'
+  );
   markLoaderFresh('adminLogs');
 }
 
@@ -417,13 +454,44 @@ export async function retrainModel(modelType, triggerBtn = null) {
         const grid = document.createElement('div');
         grid.className = 'd-flex flex-wrap gap-2';
         Object.entries(payload.metrics || {}).forEach(([key, val]) => {
-          if (key === 'limitation' || val === null || val === '') return;
+          if (key === 'limitation' || key === 'per_class' || key === 'underrepresented_classes' || val === null || val === '') return;
+          if (typeof val === 'object') return;
           const pill = document.createElement('span');
           pill.className = 'status-badge status-neutral';
           pill.textContent = `${METRIC_LABELS[key] || key}: ${formatMetricValue(key, val)}`;
           grid.append(pill);
         });
         card.append(grid);
+        if (Array.isArray(payload.metrics?.per_class) && payload.metrics.per_class.length) {
+          const tableWrap = document.createElement('div');
+          tableWrap.className = 'table-responsive mt-3';
+          const table = document.createElement('table');
+          table.className = 'table table-sm align-middle mb-0';
+          const thead = document.createElement('thead');
+          const headRow = thead.insertRow();
+          ['Danh mục', 'Mẫu', 'Precision', 'Recall', 'F1'].forEach((label, idx) => {
+            const th = document.createElement('th');
+            if (idx > 0) th.className = 'text-end';
+            th.textContent = label;
+            headRow.append(th);
+          });
+          const tbody = document.createElement('tbody');
+          payload.metrics.per_class.forEach((clsRow) => {
+            const tr = tbody.insertRow();
+            tr.insertCell().textContent = clsRow.category;
+            const sup = tr.insertCell();
+            sup.className = 'text-end';
+            sup.textContent = String(clsRow.support);
+            ['precision', 'recall', 'f1'].forEach((metricKey) => {
+              const td = tr.insertCell();
+              td.className = 'text-end';
+              td.textContent = `${(Number(clsRow[metricKey] || 0) * 100).toFixed(1)}%`;
+            });
+          });
+          table.append(thead, tbody);
+          tableWrap.append(table);
+          card.append(tableWrap);
+        }
         if (payload.metrics && payload.metrics.limitation) {
           const lim = document.createElement('div');
           lim.className = 'small text-secondary mt-2';
