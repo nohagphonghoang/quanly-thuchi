@@ -12,7 +12,7 @@
   <link href="assets/css/responsive.css?v=20261225-p3" rel="stylesheet">
   <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
   <script src="assets/vendor/chartjs/chart.umd.min.js" defer></script>
-  <script type="module" src="assets/js/dashboard.js?v=20261225-p5"></script>
+  <script type="module" src="assets/js/dashboard.js?v=20261225-p8"></script>
 </head>
 <body>
 
@@ -44,9 +44,6 @@
           </li>
         </ul>
       </div>
-      <div class="auth-brand-footnote small">
-        Phiên đăng nhập được mã hóa an toàn và tự động bảo vệ tài khoản của bạn.
-      </div>
     </aside>
 
     <div class="auth-form-pane">
@@ -63,8 +60,7 @@
       <div id="authAlert" class="alert d-none py-2 small mb-3" role="status" aria-live="polite"></div>
 
       <form id="loginForm" role="tabpanel" aria-labelledby="showLoginTabBtn">
-        <h2 class="h5 fw-bold mb-1">Chào mừng trở lại</h2>
-        <p class="small text-secondary mb-3">Nhập email và mật khẩu để vào không gian làm việc của bạn.</p>
+        <h2 class="h5 fw-bold mb-3">Chào mừng trở lại</h2>
         <div class="mb-3">
           <label class="form-label" for="loginEmail">Email</label>
           <div class="input-group">
@@ -86,8 +82,7 @@
       </form>
 
       <form id="registerForm" role="tabpanel" aria-labelledby="showRegisterTabBtn" hidden>
-        <h2 class="h5 fw-bold mb-1">Tạo tài khoản Người dùng</h2>
-        <p class="small text-secondary mb-3">Hệ thống tự khởi tạo sẵn ví Tiền mặt và Ngân hàng cho tài khoản mới.</p>
+        <h2 class="h5 fw-bold mb-3">Tạo tài khoản mới</h2>
         <div class="mb-2">
           <label class="form-label" for="regFullName">Họ và tên</label>
           <input id="regFullName" name="full_name" class="form-control" placeholder="Nguyễn Văn A" autocomplete="name" minlength="2" maxlength="120" required>
@@ -177,7 +172,7 @@
         </button>
         <div class="topbar-title-wrap">
           <h1 id="topbarTitle" class="h5 fw-bold mb-0 text-truncate">Tổng quan</h1>
-          <div id="topbarSubtitle" class="small text-secondary text-truncate">Dữ liệu thuộc quyền sở hữu của tài khoản đang đăng nhập</div>
+          <div id="topbarSubtitle" class="small text-secondary text-truncate"></div>
         </div>
       </div>
 
@@ -207,7 +202,7 @@
       <!-- Admin Topbar Controls -->
       <div id="adminTopbarTools" class="topbar-tools" hidden>
         <span class="badge rounded-pill text-bg-light border text-secondary">
-          <i class="bi bi-shield-lock me-1 text-primary"></i>Chế độ ẩn danh (Least Privilege)
+          <i class="bi bi-shield-lock me-1 text-primary"></i>Dữ liệu ẩn danh
         </span>
         <button id="refreshAdminBtn" class="btn btn-primary btn-sm" type="button">
           <i class="bi bi-arrow-clockwise me-1"></i>Làm mới
@@ -245,14 +240,12 @@
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Tổng thu kỳ</span><span class="kpi-icon income"><i class="bi bi-arrow-down-left"></i></span></div>
                 <div id="kpiThu" class="kpi-value amount-income">0 đ</div>
-                <div class="kpi-sub">Không gồm chuyển ví</div>
               </article>
             </div>
             <div>
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Tổng chi kỳ</span><span class="kpi-icon expense"><i class="bi bi-arrow-up-right"></i></span></div>
                 <div id="kpiChi" class="kpi-value amount-expense">0 đ</div>
-                <div class="kpi-sub">Chi tiêu thực tế trong kỳ</div>
               </article>
             </div>
             <div>
@@ -266,14 +259,13 @@
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Tỷ lệ tiết kiệm</span><span class="kpi-icon saving"><i class="bi bi-piggy-bank"></i></span></div>
                 <div id="kpiSave" class="kpi-value">0%</div>
-                <div class="kpi-sub">Số dư ròng / Tổng thu</div>
               </article>
             </div>
             <div>
               <article class="kpi-card">
                 <div class="kpi-head"><span class="kpi-label">Dự báo chi tháng sau</span><span class="kpi-icon balance"><i class="bi bi-stars"></i></span></div>
                 <div id="kpiForecast" class="kpi-value">0 đ</div>
-                <div id="kpiForecastConfidence" class="kpi-sub">Ước tính theo thói quen chi</div>
+                <div id="kpiForecastConfidence" class="kpi-sub"></div>
               </article>
             </div>
           </div>
@@ -284,8 +276,7 @@
                 <div class="card-body">
                   <div class="chart-card-head mb-3">
                     <div>
-                      <h2 class="section-title">Xu hướng thu, chi &amp; số dư ròng (6 tháng)</h2>
-                      <p class="section-sub">Theo dõi biến động dòng tiền theo từng tháng</p>
+                      <h2 class="section-title mb-0">Xu hướng thu, chi (6 tháng)</h2>
                     </div>
                     <div id="trendLegend" class="chart-legend-inline" aria-label="Chú thích biểu đồ xu hướng"></div>
                   </div>
@@ -296,8 +287,7 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title">Cơ cấu chi tiêu theo danh mục</h2>
-                  <p class="section-sub mb-3">Tỷ trọng các khoản chi trong kỳ báo cáo</p>
+                  <h2 class="section-title mb-3">Cơ cấu chi tiêu</h2>
                   <div class="donut-layout">
                     <div class="chart-wrap donut-canvas-wrap">
                       <canvas id="donutChart"></canvas>
@@ -315,8 +305,7 @@
                 <div class="card-body">
                   <div class="chart-card-head mb-3">
                     <div>
-                      <h2 class="section-title">Tiến độ sử dụng ngân sách</h2>
-                      <p class="section-sub">Xanh &lt; 85%, vàng 85–100%, đỏ &gt; 100%</p>
+                      <h2 class="section-title mb-0">Tiến độ ngân sách</h2>
                     </div>
                     <div id="budgetLegend" class="chart-legend-inline" aria-label="Chú thích tiến độ ngân sách"></div>
                   </div>
@@ -329,8 +318,7 @@
                 <div class="card-body">
                   <div class="chart-card-head mb-3">
                     <div>
-                      <h2 class="section-title">Dòng tiền theo ngày</h2>
-                      <p class="section-sub">Phân bổ thu và chi từng ngày trong kỳ</p>
+                      <h2 class="section-title mb-0">Dòng tiền theo ngày</h2>
                     </div>
                     <div id="dailyLegend" class="chart-legend-inline" aria-label="Chú thích dòng tiền theo ngày"></div>
                   </div>
@@ -345,8 +333,7 @@
         <section id="sec-userTransactions" class="workspace-section" hidden>
           <article class="card surface-card mb-3">
             <div class="card-body">
-              <h2 class="section-title mb-1">Ghi nhận giao dịch mới</h2>
-              <p class="section-sub mb-3">Để trống Danh mục nếu muốn hệ thống tự gợi ý từ mô tả giao dịch.</p>
+              <h2 class="section-title mb-3">Ghi nhận giao dịch mới</h2>
               <form id="addTransactionForm" class="form-panel">
                 <div class="row g-2 align-items-end">
                   <div class="col-12 col-sm-6 col-md-4 col-xl-2"><label class="form-label" for="transactionDate">Ngày</label><input id="transactionDate" name="transaction_date" type="date" class="form-control" required></div>
@@ -370,8 +357,8 @@
             <div class="card-body">
               <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
                 <div>
-                  <h2 class="section-title mb-0">Danh sách giao dịch trong kỳ</h2>
-                  <p id="txListSummary" class="section-sub">Hỗ trợ lọc theo tháng, khoảng ngày tùy chọn và phân trang đầy đủ.</p>
+                  <h2 class="section-title mb-0">Danh sách giao dịch</h2>
+                  <p id="txListSummary" class="section-sub"></p>
                 </div>
                 <form id="transactionFilter" class="filter-bar">
                   <input id="dateFromFilter" class="form-control form-control-sm filter-date-input" type="date" aria-label="Từ ngày" title="Lọc từ ngày (ưu tiên hơn tháng)">
@@ -407,8 +394,7 @@
             <div class="card-body">
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div>
-                  <h2 class="section-title mb-0">Hóa đơn &amp; Đối soát giao dịch chi</h2>
-                  <p class="section-sub">Tải ảnh hoặc PDF hóa đơn để hệ thống tự đọc thông tin và khớp với khoản chi tương ứng.</p>
+                  <h2 class="section-title mb-0">Hóa đơn &amp; Đối soát</h2>
                 </div>
                 <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#invoiceModal">
                   <i class="bi bi-cloud-upload me-1"></i>Tải hóa đơn mới
@@ -432,8 +418,7 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title mb-1">Thêm ví / tài khoản mới</h2>
-                  <p class="section-sub mb-3">Số dư hiện tại tự tính từ số dư đầu + toàn bộ giao dịch.</p>
+                  <h2 class="section-title mb-3">Thêm ví mới</h2>
                   <form id="walletForm" class="row g-2">
                     <div class="col-12"><label class="form-label" for="walletName">Tên ví</label><input id="walletName" name="name" class="form-control" placeholder="Ví dụ: MoMo, Techcombank..." maxlength="100" required></div>
                     <div class="col-12 col-sm-6"><label class="form-label" for="walletType">Loại ví</label><select id="walletType" name="wallet_type" class="form-select"><option value="cash">Tiền mặt</option><option value="bank">Ngân hàng</option><option value="ewallet">Ví điện tử</option><option value="other">Khác</option></select></div>
@@ -446,8 +431,7 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title mb-1">Chuyển tiền nội bộ giữa 2 ví</h2>
-                  <p class="section-sub mb-3">Giao dịch chuyển ví cập nhật đồng thời 2 ví và không tính vào Tổng Thu/Chi.</p>
+                  <h2 class="section-title mb-3">Chuyển tiền giữa 2 ví</h2>
                   <form id="transferForm" class="row g-2">
                     <div class="col-12 col-sm-6"><label class="form-label" for="transferFrom">Ví nguồn</label><select id="transferFrom" name="from_wallet_id" class="form-select" required></select></div>
                     <div class="col-12 col-sm-6"><label class="form-label" for="transferTo">Ví đích</label><select id="transferTo" name="to_wallet_id" class="form-select" required></select></div>
@@ -612,7 +596,7 @@
 
           <article class="card surface-card mb-3">
             <div class="card-body">
-              <h2 class="section-title mb-1">Chi tiết dự báo tháng tới (Cố định / Biến đổi / Mùa vụ)</h2>
+              <h2 class="section-title mb-1">Chi tiết dự báo tháng tới</h2>
               <div id="olsComparison" class="small text-secondary mb-2"></div>
               <div id="forecastLimitations" class="alert alert-warning py-2 small d-none mb-2" hidden></div>
               <div class="table-responsive table-shell">
@@ -628,8 +612,7 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title mb-1">Thử tính giảm chi tiêu</h2>
-                  <p class="section-sub mb-3">Thử giảm chi một danh mục để xem trước số tiền tiết kiệm được.</p>
+                  <h2 class="section-title mb-3">Thử tính giảm chi tiêu</h2>
                   <form id="simulationForm" class="row g-2">
                     <div class="col-12"><label class="form-label" for="simulationCategory">Danh mục</label><select id="simulationCategory" name="category" class="form-select" required></select></div>
                     <div class="col-12 col-sm-6"><label class="form-label" for="simulationScope">Phạm vi</label><select id="simulationScope" name="scope" class="form-select"><option value="next_month">Tháng tới</option><option value="this_month">Còn lại tháng này</option></select></div>
@@ -643,8 +626,7 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title mb-1">Cảnh báo chi tiêu bất thường</h2>
-                  <p class="section-sub mb-3">Chọn Đúng hoặc Sai để hệ thống nhắc chính xác hơn và ẩn những cảnh báo không cần thiết.</p>
+                  <h2 class="section-title mb-3">Cảnh báo chi tiêu bất thường</h2>
                   <div class="table-responsive table-shell table-shell-compact">
                     <table class="table align-middle table-mobile-cards table-sticky-actions">
                       <thead><tr><th data-priority="primary" data-wrap="true">Giao dịch</th><th class="text-end" data-priority="primary">Số tiền</th><th>Độ tin cậy</th><th data-wrap="true">Lý do</th><th data-priority="actions">Phản hồi</th></tr></thead>
@@ -675,8 +657,7 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title mb-1">Chi tiêu toàn hệ thống (Ẩn danh theo danh mục chuẩn)</h2>
-                  <p class="section-sub mb-3">Danh mục cá nhân riêng của người dùng được gộp ẩn danh.</p>
+                  <h2 class="section-title mb-3">Chi tiêu theo danh mục chuẩn</h2>
                   <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th data-priority="primary">Danh mục</th><th class="text-end">Số giao dịch</th><th class="text-end" data-priority="primary">Tổng giá trị</th></tr></thead><tbody id="adminCategoryTotalsRows"></tbody></table></div>
                 </div>
               </article>
@@ -684,8 +665,7 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title mb-1">Phiên bản mô hình Machine Learning</h2>
-                  <p class="section-sub mb-3">Chỉ số đánh giá thực tế từ lần chạy gần nhất.</p>
+                  <h2 class="section-title mb-3">Mô hình phân tích</h2>
                   <div class="table-responsive table-shell table-shell-compact"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th data-priority="primary">Mô hình</th><th>Phiên bản</th><th>Trạng thái</th><th data-wrap="true">Chỉ số</th></tr></thead><tbody id="adminModelRows"></tbody></table></div>
                 </div>
               </article>
@@ -743,12 +723,11 @@
         <section id="sec-adminMl" class="workspace-section" hidden>
           <article class="card surface-card mb-3">
             <div class="card-body">
-              <h2 class="section-title mb-1">Đánh giá &amp; Huấn luyện lại mô hình ML (dữ liệu thực tế)</h2>
-              <p class="section-sub mb-3">Thực thi Python đánh giá kiểm thử chéo / backtest thực tế trên dữ liệu ẩn danh.</p>
+              <h2 class="section-title mb-3">Đánh giá mô hình</h2>
               <div class="d-flex flex-wrap gap-2 mb-3">
-                <button class="btn btn-outline-primary btn-sm admin-retrain-btn" data-model="category" type="button"><i class="bi bi-tags me-1"></i>Đánh giá Phân loại (5-fold CV)</button>
-                <button class="btn btn-outline-primary btn-sm admin-retrain-btn" data-model="forecast" type="button"><i class="bi bi-graph-up me-1"></i>Đánh giá Dự báo (OLS Backtest)</button>
-                <button class="btn btn-outline-primary btn-sm admin-retrain-btn" data-model="anomaly" type="button"><i class="bi bi-exclamation-diamond me-1"></i>Đánh giá Bất thường (Precision)</button>
+                <button class="btn btn-outline-primary btn-sm admin-retrain-btn" data-model="category" type="button"><i class="bi bi-tags me-1"></i>Đánh giá Phân loại</button>
+                <button class="btn btn-outline-primary btn-sm admin-retrain-btn" data-model="forecast" type="button"><i class="bi bi-graph-up me-1"></i>Đánh giá Dự báo</button>
+                <button class="btn btn-outline-primary btn-sm admin-retrain-btn" data-model="anomaly" type="button"><i class="bi bi-exclamation-diamond me-1"></i>Đánh giá Bất thường</button>
               </div>
               <div id="adminRetrainCard" class="metric-box d-none"></div>
             </div>
@@ -756,7 +735,7 @@
 
           <article class="card surface-card">
             <div class="card-body">
-              <h2 class="section-title mb-2">Nhãn huấn luyện chuẩn (không chứa mô tả cá nhân)</h2>
+              <h2 class="section-title mb-2">Nhãn mẫu phân loại</h2>
               <form id="adminLabelForm" class="form-panel mb-3">
                 <div class="row g-2 align-items-end">
                   <div class="col-12 col-md-6"><label class="form-label" for="adminLabelDesc">Mô tả mẫu chuẩn</label><input id="adminLabelDesc" name="description" class="form-control form-control-sm" placeholder="Ví dụ: Cước điện nước hàng tháng" maxlength="255" required></div>
@@ -794,7 +773,7 @@
           </article>
           <article class="card surface-card">
             <div class="card-body">
-              <h2 class="section-title mb-2">Nhật ký kiểm toán (Audit Logs)</h2>
+              <h2 class="section-title mb-2">Nhật ký hoạt động</h2>
               <div class="table-responsive table-shell"><table class="table table-sm align-middle table-mobile-cards"><thead><tr><th>Thời gian</th><th data-wrap="true">Người dùng</th><th data-priority="primary">Hành động</th><th>Đối tượng</th><th data-priority="low">IP</th><th data-wrap="true" data-priority="low">Chi tiết</th></tr></thead><tbody id="adminAuditLogsRows"></tbody></table></div>
               <div id="adminAuditLogsPagination" class="pagination-bar mt-3" hidden></div>
             </div>
@@ -833,7 +812,6 @@
             <input id="newPasswordInput" name="new_password" type="password" class="form-control" autocomplete="new-password" placeholder="Tối thiểu 8 ký tự" minlength="8" maxlength="128" required>
             <button class="btn btn-outline-secondary" type="button" data-toggle-password="newPasswordInput" aria-label="Hiện mật khẩu" aria-pressed="false"><i class="bi bi-eye"></i></button>
           </div>
-          <div class="form-help">Nên kết hợp chữ hoa, chữ thường và chữ số để tăng bảo mật.</div>
         </div>
         <button class="btn btn-outline-primary w-100" type="submit">Cập nhật mật khẩu</button>
       </form>
@@ -871,8 +849,7 @@
     <form id="csvForm">
       <div class="modal-header"><h2 class="modal-title fs-5" id="csvModalTitle">Nhập giao dịch từ CSV</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
       <div class="modal-body">
-        <p class="small text-secondary mb-3">File CSV gồm các cột ngày, loại, số tiền, mô tả (danh mục là tùy chọn). Hệ thống tự gợi ý danh mục và bỏ qua giao dịch trùng.</p>
-        <label for="csvFile" class="form-label">Chọn hoặc kéo thả file CSV (tối đa 10 MB)</label>
+        <label for="csvFile" class="form-label">Chọn hoặc kéo thả file CSV</label>
         <div class="upload-dropzone" data-upload-for="csvFile">
           <input id="csvFile" name="file" class="upload-native-input" type="file" accept=".csv,text/csv" required>
           <div class="upload-dropzone-body">
@@ -894,7 +871,6 @@
     <form id="invoiceForm">
       <div class="modal-header"><h2 class="modal-title fs-5" id="invoiceModalTitle">Tải hóa đơn để quét &amp; đối soát</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
       <div class="modal-body">
-        <p class="small text-secondary mb-3">Hỗ trợ ảnh JPG, PNG, WEBP hoặc file PDF (tối đa 12 MB). Hệ thống sẽ tự đọc ngày và tổng tiền trên hóa đơn.</p>
         <label for="invoiceFile" class="form-label">Chọn hoặc kéo thả ảnh/PDF hóa đơn</label>
         <div class="upload-dropzone" data-upload-for="invoiceFile">
           <input id="invoiceFile" name="file" class="upload-native-input" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required>
@@ -917,7 +893,6 @@
     <form id="jsonForm">
       <div class="modal-header"><h2 class="modal-title fs-5" id="jsonModalTitle">Nhập giao dịch từ JSON</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
       <div class="modal-body">
-        <p class="small text-secondary mb-3">Mảng JSON gồm transaction_date, transaction_type, amount, description và category tùy chọn.</p>
         <label for="jsonFile" class="form-label">Chọn hoặc kéo thả file JSON</label>
         <div class="upload-dropzone" data-upload-for="jsonFile">
           <input id="jsonFile" name="file" class="upload-native-input" type="file" accept=".json,application/json" required>

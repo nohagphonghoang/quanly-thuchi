@@ -86,17 +86,17 @@ export const ALERT_META = {
 };
 
 export const SECTION_META = {
-  userOverview: { title: 'Tổng quan tài chính', subtitle: 'Chỉ số KPI, dòng tiền 6 tháng và phân tích thông minh' },
-  userTransactions: { title: 'Sổ giao dịch', subtitle: 'Ghi nhận, tìm kiếm, lọc và chỉnh sửa giao dịch cá nhân' },
-  userInvoices: { title: 'Đối soát hóa đơn', subtitle: 'Tải ảnh hoặc PDF hóa đơn để tự đọc và khớp với giao dịch chi' },
-  userWallets: { title: 'Ví & Chuyển tiền nội bộ', subtitle: 'Theo dõi số dư thực tế từng ví và chuyển tiền giữa các ví' },
-  userPlanning: { title: 'Ngân sách & Kế hoạch', subtitle: 'Hạn mức tháng, khoản định kỳ, mục tiêu tiết kiệm, danh mục và thẻ' },
-  userForecastMl: { title: 'Dự báo chi tiêu', subtitle: 'Ước tính chi tiêu sắp tới, thử tính giảm chi và xem cảnh báo chi cao' },
-  adminOverview: { title: 'Tổng quan hệ thống', subtitle: 'Giám sát vận hành và thống kê tổng hợp ẩn danh' },
-  adminUsers: { title: 'Tài khoản & Vai trò', subtitle: 'Tạo, khóa/mở khóa và phân quyền người dùng' },
-  adminCategories: { title: 'Danh mục chuẩn hệ thống', subtitle: 'Quản lý danh mục thu chi dùng chung' },
-  adminMl: { title: 'Mô hình ML & Nhãn chuẩn', subtitle: 'Đánh giá thực tế bằng kiểm thử chéo / backtest và quản lý nhãn chuẩn' },
-  adminLogs: { title: 'Nhật ký kiểm toán & Lỗi', subtitle: 'Theo dõi lịch sử thao tác và sự cố nhập liệu / hệ thống' },
+  userOverview: { title: 'Tổng quan tài chính', subtitle: '' },
+  userTransactions: { title: 'Sổ giao dịch', subtitle: '' },
+  userInvoices: { title: 'Đối soát hóa đơn', subtitle: '' },
+  userWallets: { title: 'Ví & Chuyển tiền', subtitle: '' },
+  userPlanning: { title: 'Ngân sách & Kế hoạch', subtitle: '' },
+  userForecastMl: { title: 'Dự báo chi tiêu', subtitle: '' },
+  adminOverview: { title: 'Tổng quan hệ thống', subtitle: '' },
+  adminUsers: { title: 'Tài khoản & Vai trò', subtitle: '' },
+  adminCategories: { title: 'Danh mục chuẩn', subtitle: '' },
+  adminMl: { title: 'Mô hình ML & Nhãn', subtitle: '' },
+  adminLogs: { title: 'Nhật ký & Lỗi', subtitle: '' },
 };
 
 export const USER_SECTION_LOADERS = {
