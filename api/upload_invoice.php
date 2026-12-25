@@ -21,7 +21,34 @@ if ($upload['size'] > 12 * 1024 * 1024 || !in_array($extension, $allowed, true))
     json_response(['error' => 'Chỉ nhận JPG, PNG, WEBP hoặc PDF tối đa 12 MB.'], 400);
 }
 
-$mime = (new finfo(FILEINFO_MIME_TYPE))->file($upload['tmp_name']);
+function detect_invoice_mime(string $filePath): string
+{
+    if (class_exists('finfo')) {
+        $detected = (new finfo(FILEINFO_MIME_TYPE))->file($filePath);
+        if (is_string($detected) && $detected !== '') {
+            return $detected;
+        }
+    }
+    $header = @file_get_contents($filePath, false, null, 0, 16);
+    if (!is_string($header) || $header === '') {
+        return 'application/octet-stream';
+    }
+    if (str_starts_with($header, "\xFF\xD8\xFF")) {
+        return 'image/jpeg';
+    }
+    if (str_starts_with($header, "\x89PNG\r\n\x1A\n")) {
+        return 'image/png';
+    }
+    if (strlen($header) >= 12 && substr($header, 0, 4) === 'RIFF' && substr($header, 8, 4) === 'WEBP') {
+        return 'image/webp';
+    }
+    if (str_starts_with($header, '%PDF-')) {
+        return 'application/pdf';
+    }
+    return 'application/octet-stream';
+}
+
+$mime = detect_invoice_mime($upload['tmp_name']);
 $allowedMime = [
     'jpg' => ['image/jpeg'],
     'jpeg' => ['image/jpeg'],

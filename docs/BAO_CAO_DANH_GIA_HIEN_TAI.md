@@ -3,25 +3,25 @@
 - Ngày đánh giá: 25/12/2026
 - Nhánh làm việc: `ui-redesign`
 - Commit baseline ban đầu: `47068f1d7f9aa1375eced4d2c027920978999e0c`
-- Commit mới nhất đã lưu: `10a2304` (`gd5` — đã gồm trọn vẹn GĐ 0, 1, 2, 3, 4, 5)
-- Thay đổi chưa commit (working tree): **GĐ 6 — Backup, restore và vận hành** (`scripts/backup_lib.php`, `scripts/backup_db.php`, `scripts/restore_db.php`, `scripts/init_production.php`, `scripts/schedules/crontab.example`, `scripts/schedules/register_windows_tasks.ps1`, `database/seed.php`, `.env.example`, `.gitignore`, `.htaccess`, `docs/PRODUCTION_OPERATIONS.md`, `tests/phase6_backup_restore_test.php`)
+- Commit mới nhất đã lưu: `ddf3572` (`giaidoan6` — đã gồm trọn vẹn GĐ 0, 1, 2, 3, 4, 5, 6)
+- Thay đổi chưa commit (working tree): **GĐ 7 — Regression, E2E và release** (`api/upload_invoice.php`, `tests/phase7_release_smoke_test.php`, `docs/RELEASE_CHECKLIST.md`, `docs/BAO_CAO_DANH_GIA_HIEN_TAI.md`, `PROJECT_STATE.md`)
 - Phạm vi: toàn bộ cây dự án, giao diện, backend API, bảo mật, CSDL, ML/OCR, Docker và tài liệu hiện có
-- Trạng thái: **báo cáo duy nhất hiện hành**
+- Trạng thái: **báo cáo duy nhất hiện hành — đã hoàn tất toàn bộ 8/8 giai đoạn (GĐ 0 → GĐ 7)**
 
 ## 0. Tóm tắt tiến độ hiện tại (Đọc nhanh)
 
-> **Mốc hiện tại:** Đã **hoàn thành trọn vẹn Giai đoạn 0, 1, 2, 3, 4, 5 và 6** *(GĐ 0–5 đã commit ở `10a2304`; GĐ 6 đang nằm trong working tree, chờ người dùng tự commit trên git)*. Giai đoạn cuối cùng là **Giai đoạn 7 — Regression, E2E và release**.
+> **Mốc hiện tại:** Đã **hoàn thành trọn vẹn toàn bộ 8/8 giai đoạn (GĐ 0 → GĐ 7)** *(GĐ 0–6 đã commit ở `ddf3572`; GĐ 7 đang nằm trong working tree, chờ người dùng tự commit trên git)*. Hệ thống đã pass toàn bộ cổng kiểm thử tĩnh, unit, live MySQL (9/9 suites) và trình duyệt thật (Desktop/Tablet/Mobile + Production CSP + Accessibility) và sẵn sàng phát hành theo [docs/RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
 | Giai đoạn | Nội dung | Trạng thái | Ghi chú / File kiểm chứng |
 |---|---|---|---|
-| **GĐ 0** | Chốt baseline & test matrix | ✅ Hoàn thành (static) | Đã commit (`316f357`); live DB/E2E tổng kết ở GĐ 7 |
+| **GĐ 0** | Chốt baseline & test matrix | ✅ Hoàn thành | Đã commit (`316f357`); đã đối chiếu đủ live DB & E2E ở GĐ 7 |
 | **GĐ 1** | Bảo mật nền & session | ✅ Hoàn thành (1A, 1B) | Đã commit (`316f357`): idle/absolute timeout live, CSRF login/register, Origin/Referer, proxy-safe IP/rate limit, cross-device revoke, CSP/HSTS (`tests/phase1_security_live_test.php` 8/8 PASS) |
 | **GĐ 2** | Authorization & data isolation | ✅ Hoàn thành (2A, 2B) | Đã commit (`316f357`): `tests/authorization_live_test.php` PASS |
 | **GĐ 3** | Data integrity & logic tài chính | ✅ Hoàn thành (3A–3D) | Đã commit (`316f357`): transfer lock, category delete guard, GET read-only, money limit & concurrency tests PASS |
 | **GĐ 4** | UI/UX & frontend reliability | ✅ Hoàn thành | Đã commit (`316f357`): 6 ES modules, lazy/targeted refresh, anti double-submit, logout/network error UX |
 | **GĐ 5** | ML/OCR & nghiệp vụ nâng cao | ✅ Hoàn thành | Đã commit (`10a2304`): OCR fixtures, ML class-imbalance metrics kiểm chứng DB thật, recurring execution API + CLI job, pagination & lọc khoảng ngày |
-| **GĐ 6** | Backup, restore & vận hành | ✅ Hoàn thành | Script backup/verify/retention (`scripts/backup_db.php`), restore (`scripts/restore_db.php`), restore drill khớp 100% 1.677 dòng/17 bảng trên DB tạm, cron + Task Scheduler, chặn `seed.php` ở production + `scripts/init_production.php`, tài liệu `docs/PRODUCTION_OPERATIONS.md` (`tests/phase6_backup_restore_test.php` 19/19 PASS) — chưa commit |
-| **GĐ 7** | Regression, E2E & release | ⬜ Chưa làm | Bước cuối: Full live integration + browser E2E + security smoke + release checklist |
+| **GĐ 6** | Backup, restore & vận hành | ✅ Hoàn thành | Đã commit (`ddf3572`): `scripts/backup_db.php`, `scripts/restore_db.php`, restore drill 100% trên DB tạm, retention, cron + Task Scheduler, chặn `seed.php` trên production, `docs/PRODUCTION_OPERATIONS.md` |
+| **GĐ 7** | Regression, E2E & release | ✅ Hoàn thành | Fix magic-bytes MIME fallback trong `api/upload_invoice.php`, `tests/phase7_release_smoke_test.php` (16/16 PASS), full regression (PHP 38/38, JS 7/7, Node 10/10, Python 23/23, 9/9 live MySQL suites PASS), browser E2E desktop/tablet/mobile + CSP + accessibility PASS, `docs/RELEASE_CHECKLIST.md` — chưa commit |
 
 *(Ghi chú: Đợt nâng cấp giao diện riêng trong `docs/UI_REDESIGN_LOG.md` đã hoàn tất 8/8 giai đoạn.)*
 
@@ -1035,6 +1035,36 @@ Giai đoạn 0 được xem là hoàn thành cho phần baseline static. Live My
 - Không có lỗ hổng ownership/CSRF/session rõ ràng.
 - Live DB và browser test pass.
 - Có release checklist.
+
+#### Kết quả thực hiện Giai đoạn 7
+
+**Trạng thái:** PASS — Toàn bộ 8/8 giai đoạn (GĐ 0 → GĐ 7) đã hoàn thành (thay đổi GĐ 7 đang nằm trong working tree, chờ người dùng tự thao tác git).
+
+**Phát hiện & sửa lỗi trong quá trình smoke test**
+
+- `api/upload_invoice.php`: khi chạy trên PHP 8.3 mặc định không bật `ext-fileinfo` (Windows), `new finfo(FILEINFO_MIME_TYPE)` gây HTTP 500 thay vì trả 400 cho file giả mạo MIME. Đã bổ sung `detect_invoice_mime()` ưu tiên `finfo` và tự fallback sang kiểm tra **magic bytes** thực tế của JPG/PNG/WEBP/PDF, chặn 100% file giả mạo MIME và không để lại file rác.
+
+**Kết quả chạy toàn bộ bộ kiểm thử cuối cùng**
+
+| Hạng mục | Kết quả |
+|---|---|
+| `php -l` toàn bộ dự án (`api/`, `config/`, `database/`, `scripts/`, `tests/`) | **PASS — 38/38 files** |
+| `node --check` (`dashboard.js` + 6 ES modules) | **PASS — 7/7 files** |
+| `node --test tests/frontend_reliability_test.mjs` | **PASS — 10/10 tests** (DOM ID 100% khớp `index.html`) |
+| `python -m unittest discover -s python -p "test_*.py"` | **PASS — 23/23 tests** |
+| PHP unit tests (`security_policy`, `session_timeout`, `money_limit`, `recurring_service`) | **PASS — 4/4 suites** |
+| Live MySQL integration (`phase1_security`, `authorization`, `transfer`, `category_delete`, `get_mutation`, `transaction_transfer`, `phase5`, `phase6_backup_restore`, `phase7_release_smoke`) | **PASS — 9/9 suites** |
+| Browser E2E + Production CSP + Responsive + Accessibility (`http://127.0.0.1:8099/`) | **PASS** — 0 CSP violation, 0 lỗi console, 0 request >= 400, 0 tràn ngang trên `1440x900` / `768x1024` / `375x812`, 4 biểu đồ render đầy đủ, Auth ARIA tablist + form labels + Tablet drawer `Escape` pass |
+| Tài liệu release | Đã tạo [docs/RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) |
+
+**Cổng xác nhận Giai đoạn 7**
+
+- [x] Không có regression ở bất kỳ luồng chính nào.
+- [x] Không có lỗi PHP/Python/JS.
+- [x] Không có lỗ hổng ownership/CSRF/session/upload rõ ràng.
+- [x] Toàn bộ Live DB (9/9) và Browser E2E (desktop/tablet/mobile + CSP + accessibility) đều PASS.
+- [x] Có tài liệu release checklist (`docs/RELEASE_CHECKLIST.md`) và vận hành/rollback (`docs/PRODUCTION_OPERATIONS.md`).
+- [x] Giai đoạn 7 đã hoàn thành — dự án sẵn sàng cho bước phát hành.
 
 ## 8. Thứ tự thực hiện đề xuất
 

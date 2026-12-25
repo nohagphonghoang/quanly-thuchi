@@ -4,19 +4,19 @@
 
 Xem chi tiết tại `docs/BAO_CAO_DANH_GIA_HIEN_TAI.md` (mục `0. Tóm tắt tiến độ hiện tại`).
 
-- **Nhánh hiện tại:** `ui-redesign` (commit gần nhất: `10a2304` — `gd5`).
-- **Đã hoàn thành:**
+- **Nhánh hiện tại:** `ui-redesign` (commit gần nhất: `ddf3572` — `giaidoan6`).
+- **Đã hoàn thành (8/8 giai đoạn — GĐ 0 → GĐ 7):**
   - **GĐ 0** (Baseline & test matrix — đã commit ở `316f357`)
   - **GĐ 1** (Bảo mật nền & session — 1A + 1B, đã commit ở `316f357`)
   - **GĐ 2** (Authorization & data isolation — 2A, 2B, đã commit ở `316f357`)
   - **GĐ 3** (Data integrity & logic tài chính — 3A–3D, đã commit ở `316f357`)
   - **GĐ 4** (UI/UX & frontend reliability — 6 ES modules, lazy/targeted refresh, đã commit ở `316f357`)
   - **GĐ 5** (ML/OCR & nghiệp vụ nâng cao — OCR fixtures, ML class-imbalance metrics, recurring execution, pagination & lọc ngày, đã commit ở `10a2304`)
-  - **GĐ 6** (Backup, restore & vận hành — `scripts/backup_db.php`, `scripts/restore_db.php`, retention, cron + Task Scheduler, restore drill khớp 100% 1.677 dòng/17 bảng trên DB tạm, guard chặn `seed.php` trên production + `scripts/init_production.php`, tài liệu `docs/PRODUCTION_OPERATIONS.md`; `tests/phase6_backup_restore_test.php` 19/19 PASS — chưa commit)
+  - **GĐ 6** (Backup, restore & vận hành — `scripts/backup_db.php`, `scripts/restore_db.php`, restore drill 100%, retention, cron/Task Scheduler, production seed guard, `docs/PRODUCTION_OPERATIONS.md`, đã commit ở `ddf3572`)
+  - **GĐ 7** (Regression, E2E & release — fix fallback magic-bytes MIME trong `api/upload_invoice.php`, `tests/phase7_release_smoke_test.php` 16/16 PASS, toàn bộ regression PHP 38/38 + JS 7/7 + Node 10/10 + Python 23/23 + 9/9 live MySQL suites PASS, browser E2E desktop/tablet/mobile + Production CSP + Accessibility PASS, `docs/RELEASE_CHECKLIST.md` — chưa commit)
   - *Nâng cấp UI (`docs/UI_REDESIGN_LOG.md`): đã hoàn tất 8/8 giai đoạn.*
-- **Chưa hoàn thành / Tiếp theo:**
-  - Người dùng tự commit các thay đổi **GĐ 6** đang nằm trong working tree.
-  - **GĐ 7** (Regression, E2E & release) — giai đoạn cuối cùng.
+- **Bước cuối:**
+  - Người dùng tự commit các thay đổi **GĐ 7** đang nằm trong working tree và thực hiện pre-deploy checklist tại `docs/RELEASE_CHECKLIST.md` + `docs/PRODUCTION_OPERATIONS.md` khi triển khai production.
 
 ## [LOCKED - OK]
 
