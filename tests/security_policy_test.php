@@ -87,4 +87,18 @@ $fp2 = password_session_fingerprint('hash_b');
 expect_same(true, $fp1 === password_session_fingerprint('hash_a'), 'Fingerprint deterministic');
 expect_same(true, $fp1 !== $fp2, 'Fingerprint changes with password hash');
 
+// 7. Reverse proxy PaaS (Render CGNAT 100.64.0.0/10) với X-Forwarded-Proto: https
+$renderServer = [
+    'REQUEST_METHOD' => 'POST',
+    'REMOTE_ADDR' => '100.64.12.34',
+    'HTTP_HOST' => 'quanly-thuchi.onrender.com',
+    'HTTP_X_FORWARDED_PROTO' => 'https',
+    'HTTP_ORIGIN' => 'https://quanly-thuchi.onrender.com',
+];
+expect_same(true, request_is_https($renderServer, true), 'Render CGNAT proxy X-Forwarded-Proto=https được nhận diện HTTPS');
+$renderOriginOk = verify_origin_header($renderServer, [], true);
+expect_same(true, $renderOriginOk['ok'], 'Render HTTPS Origin khớp qua CGNAT proxy');
+$renderEvil = verify_origin_header(array_merge($renderServer, ['HTTP_ORIGIN' => 'https://evil.example']), [], true);
+expect_same(false, $renderEvil['ok'], 'Render proxy vẫn chặn Origin khác miền');
+
 echo "security_policy_test: OK\n";

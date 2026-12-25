@@ -7,9 +7,14 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/session_policy.php';
 require_once __DIR__ . '/security_policy.php';
 
-$trustProxy = env_bool('TRUST_PROXY', false);
+$isRender = env_bool('RENDER', false);
+$trustProxy = env_bool('TRUST_PROXY', $isRender);
 $trustedProxies = env_csv_list('TRUSTED_PROXIES');
 $allowedOrigins = env_csv_list('ALLOWED_ORIGINS');
+$renderExternalUrl = trim((string)(getenv('RENDER_EXTERNAL_URL') ?: ''));
+if ($renderExternalUrl !== '' && !in_array($renderExternalUrl, $allowedOrigins, true)) {
+    $allowedOrigins[] = $renderExternalUrl;
+}
 $requireOriginHeader = env_bool('REQUIRE_ORIGIN_HEADER', false);
 $forceHsts = env_bool('FORCE_HSTS', false);
 $isHttps = request_is_https($_SERVER, $trustProxy, $trustedProxies);
