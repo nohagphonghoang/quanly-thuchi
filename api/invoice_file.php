@@ -43,6 +43,7 @@ header('Content-Type: ' . $mime);
 header('Content-Length: ' . (string)filesize($targetPath));
 header('Content-Disposition: inline; filename="' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $storedName) . '"');
 header('X-Content-Type-Options: nosniff');
+header("Content-Security-Policy: default-src 'self'; script-src 'none'; frame-ancestors 'none'; base-uri 'none'");
 header('Cache-Control: private, max-age=300');
 readfile($targetPath);
 exit;

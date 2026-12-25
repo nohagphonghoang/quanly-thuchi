@@ -3,23 +3,23 @@
 - Ngày đánh giá: 25/12/2026
 - Nhánh làm việc: `ui-redesign`
 - Commit baseline ban đầu: `47068f1d7f9aa1375eced4d2c027920978999e0c`
-- Commit mới nhất đã lưu: `c9fd740` (đã gồm GĐ 0, GĐ 1A, GĐ 2A/2B, GĐ 3A)
-- Thay đổi chưa commit (working tree): GĐ 3B, 3C, 3D (`api/resources.php`, `api/dashboard_stats.php`, `api/forecast.php`, `api/transactions.php`, `api/upload_invoice.php`, `assets/js/dashboard.js`, và 4 file test live/unit mới trong `tests/`)
+- Commit mới nhất đã lưu: `6988bda` (`giaidoan3` — đã gồm GĐ 0, GĐ 1A, GĐ 2, GĐ 3A–3D)
+- Thay đổi chưa commit (working tree): **GĐ 4** và **GĐ 1B (hoàn tất GĐ 1)** (`api/security_policy.php`, `api/bootstrap.php`, `api/auth.php`, `api/invoice_file.php`, `.htaccess`, `.env.example`, `index.html`, `assets/js/dashboard.js`, `assets/js/modules/*.js`, `tests/security_policy_test.php`, `tests/phase1_security_live_test.php`, `tests/frontend_reliability_test.mjs`, `tests/esm_loader.mjs`, cùng cập nhật helper login public-CSRF ở 5 file test live GĐ 2–3)
 - Phạm vi: toàn bộ cây dự án, giao diện, backend API, bảo mật, CSDL, ML/OCR, Docker và tài liệu hiện có
 - Trạng thái: **báo cáo duy nhất hiện hành**
 
 ## 0. Tóm tắt tiến độ hiện tại (Đọc nhanh)
 
-> **Mốc hiện tại:** Đã **hoàn thành xong Giai đoạn 3 (3A, 3B, 3C, 3D)** *(lưu ý: GĐ 3B–3D đang ở working tree, chưa commit)*. Phần còn dang dở trước đó là **Giai đoạn 1 (phần sau 1A)**. Kế tiếp là commit GĐ 3B–3D rồi chọn hoàn tất **GĐ 1** hoặc sang **GĐ 4**.
+> **Mốc hiện tại:** Đã **hoàn thành trọn vẹn Giai đoạn 0, 1, 2, 3 và 4** *(GĐ 1B và GĐ 4 đang nằm trong working tree, chờ người dùng tự commit trên git)*. Giai đoạn tiếp theo là **Giai đoạn 5 — ML/OCR và nghiệp vụ nâng cao**.
 
 | Giai đoạn | Nội dung | Trạng thái | Ghi chú / File kiểm chứng |
 |---|---|---|---|
 | **GĐ 0** | Chốt baseline & test matrix | ✅ Hoàn thành (static) | Static baseline pass; live DB/E2E đầy đủ bổ sung ở GĐ 7 |
-| **GĐ 1** | Bảo mật nền & session | 🟡 Đang dở (mới xong 1A) | Đã xong 1A (`tests/session_timeout_test.php`). Còn thiếu: CSRF login/register, Origin/Referer, proxy-safe rate limit, CSP/HSTS, live session timeout test |
+| **GĐ 1** | Bảo mật nền & session | ✅ Hoàn thành (1A, 1B) | 1A (`tests/session_timeout_test.php`) + 1B: CSRF login/register, Origin/Referer policy, proxy-safe IP/rate limit, thu hồi phiên chéo thiết bị khi đổi mật khẩu, CSP/HSTS, `tests/security_policy_test.php` + `tests/phase1_security_live_test.php` (8/8 live MySQL PASS), 0 CSP violation trên browser thật — chưa commit |
 | **GĐ 2** | Authorization & data isolation | ✅ Hoàn thành (2A, 2B) | `tests/authorization_live_test.php` PASS |
-| **GĐ 3** | Data integrity & logic tài chính | ✅ Hoàn thành (3A–3D) | 3A đã commit (`tests/transfer_live_test.php`); 3B (`tests/category_delete_live_test.php`), 3C (`tests/get_mutation_live_test.php`), 3D (`tests/money_limit_test.php`, `tests/transaction_transfer_live_test.php`) đã PASS, chưa commit |
-| **GĐ 4** | UI/UX & frontend reliability | ⬜ Chưa làm | Tách refresh workspace, tách `dashboard.js`, xử lý lỗi logout, test frontend/browser |
-| **GĐ 5** | ML/OCR & nghiệp vụ nâng cao | ⬜ Chưa làm | OCR fixture mở rộng, recurring execution, pagination & lọc ngày |
+| **GĐ 3** | Data integrity & logic tài chính | ✅ Hoàn thành (3A–3D) | Đã commit đầy đủ ở `6988bda` (`tests/transfer_live_test.php`, `category_delete_live_test.php`, `get_mutation_live_test.php`, `money_limit_test.php`, `transaction_transfer_live_test.php`) |
+| **GĐ 4** | UI/UX & frontend reliability | ✅ Hoàn thành | Tách 6 module ES trong `assets/js/modules/`, refresh chọn lọc theo section/resource, chống double-submit, xử lý lỗi logout & network, `tests/frontend_reliability_test.mjs` (9/9 PASS), live browser desktop/tablet/mobile PASS (0 lỗi console) — chưa commit |
+| **GĐ 5** | ML/OCR & nghiệp vụ nâng cao | ⬜ Chưa làm | Bước kế tiếp: OCR fixture mở rộng, recurring execution, pagination & lọc ngày |
 | **GĐ 6** | Backup, restore & vận hành | ⬜ Chưa làm | Script backup/restore MySQL, retention, cron, checklist production |
 | **GĐ 7** | Regression, E2E & release | ⬜ Chưa làm | Full live integration + browser E2E + release checklist |
 
@@ -418,13 +418,53 @@ Giai đoạn 0 được xem là hoàn thành cho phần baseline static. Live My
 - Python regression: 16/16 tests pass.
 - Live MySQL/session test: chưa chạy.
 
-**Còn lại trong Giai đoạn 1**
+#### Giai đoạn 1B — Public-auth CSRF, Origin/Referer, Proxy-safe Rate Limit, Cross-device Revocation & CSP/HSTS
 
-- [ ] CSRF login/register
-- [ ] Origin/Referer policy
-- [ ] Proxy-safe rate limit
-- [ ] CSP/HSTS
-- [ ] Live session timeout test bằng DB thật
+**Trạng thái:** PASS — Giai đoạn 1 đã hoàn thành trọn vẹn (đang nằm trong working tree, chờ người dùng tự thao tác git).
+
+**Thay đổi**
+
+- Thêm `api/security_policy.php`:
+  - `resolve_client_ip()`: duyệt chuỗi `X-Forwarded-For` từ **phải sang trái** và chỉ tin cậy khi `TRUST_PROXY=1` và `REMOTE_ADDR` nằm trong danh sách proxy tin cậy (`TRUSTED_PROXIES`, mặc định loopback + private LAN CIDR), chặn giả mạo IP từ phía client.
+  - `request_is_https()`: chỉ tin `X-Forwarded-Proto: https` từ proxy tin cậy.
+  - `verify_origin_header()`: chặn `Origin`/`Referer` khác miền và `Origin: null` trên mọi request thay đổi trạng thái (`POST`/`PUT`/`PATCH`/`DELETE`), hỗ trợ `ALLOWED_ORIGINS` và `REQUIRE_ORIGIN_HEADER`.
+  - `password_session_fingerprint()`: dấu vân tay `password_hash` gắn trong `$_SESSION['auth_pwd_fp']` để thu hồi ngay toàn bộ phiên ở các thiết bị khác khi mật khẩu thay đổi (không cần sửa schema DB).
+  - `security_headers_for_api()`: phát đủ `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, và `Strict-Transport-Security` (khi HTTPS hoặc `FORCE_HSTS=1`).
+- Cập nhật `api/bootstrap.php`, `api/auth.php`, `api/invoice_file.php`:
+  - `GET api/auth.php?action=session` cấp public `csrf_token` ngay cả khi chưa đăng nhập.
+  - `POST login` và `POST register` bắt buộc xác thực cả `Origin/Referer` lẫn `X-CSRF-Token`, xoay token sau register/login và regenerate session ID sau login/change_password.
+  - `require_authenticated_user()` kiểm tra `auth_pwd_fp` và gọi `invalidate_session()` khi tài khoản bị khóa hoặc mật khẩu đổi ở thiết bị khác.
+  - Rate limit đăng nhập tách riêng theo email (`LOGIN_RATE_LIMIT_EMAIL`, mặc định 10/15 phút) và theo IP thực sau proxy (`LOGIN_RATE_LIMIT_IP`, mặc định 50/15 phút) để không khóa oan các user khác dùng chung NAT/proxy.
+- Cập nhật `.htaccess` và `.env.example`:
+  - Bổ sung `Content-Security-Policy`, `Permissions-Policy` và `Strict-Transport-Security` (HTTPS) cho trang ứng dụng.
+  - Ghi rõ các biến cấu hình mới trong `.env.example`.
+- Cập nhật frontend `assets/js/dashboard.js`:
+  - Lưu `csrf_token` từ `GET api/auth.php?action=session` lúc khởi động và tự làm mới qua `ensurePublicCsrfToken()` trước khi submit `loginForm`/`registerForm` (kể cả ngay sau khi đăng xuất mà không cần tải lại trang).
+- Cập nhật 5 file test live GĐ 2–3 để lấy public CSRF trước khi login theo đúng chuẩn mới.
+
+**Kiểm tra**
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `php tests/security_policy_test.php` | PASS |
+| `php tests/session_timeout_test.php` | PASS |
+| `php tests/phase1_security_live_test.php` (live PHP + MySQL, 8 kịch bản) | PASS — Security headers & HTTPS HSTS/Secure cookie, CSRF register/login + token rotation, Origin/Referer (`evil.example` / `Origin: null`), logout server-side invalidation (401), cross-device revocation sau đổi mật khẩu (401), live idle timeout (2s → 401), live absolute timeout (5s không bị reset bởi activity → 401), proxy-safe XFF & rate limit không khóa oan User B |
+| 5 live PHP tests GĐ 2–3 (`authorization`, `transfer`, `category_delete`, `get_mutation`, `transaction_transfer`) | PASS — 5/5 |
+| `node --test tests/frontend_reliability_test.mjs` | PASS — 9/9 (thêm test public CSRF bootstrap & refresh sau logout) |
+| PHP syntax toàn project | PASS — 28/28 files |
+| Python unit tests | PASS — 16/16 tests |
+| Trình duyệt thật kiểm thử CSP + đăng nhập → đăng xuất → đăng nhập lại không reload (`http://127.0.0.1:8091/`) | PASS — 0 CSP violation, 0 lỗi console, 4 biểu đồ & modal hoạt động sạch |
+
+**Cổng xác nhận Giai đoạn 1**
+
+- [x] Idle timeout và absolute timeout đã kiểm thử live với DB thật.
+- [x] Logout hủy phiên server-side (replay cookie cũ trả 401).
+- [x] Thu hồi phiên chéo thiết bị khi đổi mật khẩu / khóa tài khoản.
+- [x] CSRF cho login/register và mọi request authenticated.
+- [x] Origin/Referer policy hoạt động cùng SameSite=Lax.
+- [x] Proxy-safe IP parsing & rate limit không khóa sai user cùng NAT/proxy.
+- [x] CSP và HSTS cấu hình đầy đủ, 0 CSP violation trên trình duyệt thật.
+- [x] Giai đoạn 1 đã hoàn thành.
 
 ### Giai đoạn 2 — Authorization và data isolation
 
@@ -782,6 +822,53 @@ Giai đoạn 0 được xem là hoàn thành cho phần baseline static. Live My
 - Network failure hiển thị trạng thái rõ ràng.
 - Không có lỗi DOM khi đổi section/modal.
 - Responsive pass trên browser thật.
+
+#### Kết quả thực hiện Giai đoạn 4
+
+**Trạng thái:** PASS — Giai đoạn 4 đã hoàn thành (đang nằm trong working tree, chờ người dùng tự thao tác git).
+
+**Thay đổi chính**
+
+- **Tách module ES cho frontend** (`index.html` dùng `<script type="module" src="assets/js/dashboard.js?v=20261225-p4"></script>`):
+  - `assets/js/modules/state.js`: trạng thái ứng dụng, bảng ánh xạ loader theo section (`USER_SECTION_LOADERS`, `ADMIN_SECTION_LOADERS`, `MONTH_SCOPED_LOADERS`), cờ `loadedLoaders`/`staleLoaders`, và các hàm định dạng thuần.
+  - `assets/js/modules/api.js`: `requestJson()` chuẩn hóa timeout (`AbortController`), phân loại lỗi mạng/offline/timeout/HTTP 5xx tiếng Việt, hook `401` hết phiên, bộ đếm chống race condition (`beginLoaderRequest`/`isLatestLoaderRequest`), và `runGuardedTask()` chống gửi trùng.
+  - `assets/js/modules/ui.js`: toast, alert có cấu trúc, modal xác nhận `confirmAction`, sidebar drawer, `withFormSubmitGuard` + `withButtonLoading` chống double-submit, và `renderTableErrorState()` có nút **Thử lại** khi lỗi mạng (không để skeleton quay vô hạn).
+  - `assets/js/modules/charts.js`: quản lý vòng đời 4 biểu đồ Chart.js và theme từ CSS tokens.
+  - `assets/js/modules/user_workspace.js`: tách `loadPlanningResources()` thành 6 loader riêng (`loadWallets`, `loadCategories`, `loadBudgets`, `loadRecurring`, `loadGoals`, `loadTags`), nạp lười theo section (`ensureUserSectionFresh`) và refresh chọn lọc sau thao tác (`refreshAfterUserMutation`, `refreshAfterPlanningChange`, `handleMonthFilterChange`).
+  - `assets/js/modules/admin_console.js`: nạp lười & refresh chọn lọc theo tab quản trị (`ensureAdminSectionFresh`, `refreshAfterAdminMutation`).
+  - `assets/js/dashboard.js`: điểm khởi chạy gọn, an toàn DOM khi chuyển section/modal, hiển thị cảnh báo rõ nếu boot mất kết nối.
+- **Giảm API call rõ rệt sau thao tác nhỏ**:
+  - Đăng nhập vào `Tổng quan`: chỉ gọi 2 API (`dashboard` + `forecast`) thay vì 10 API.
+  - Thêm/sửa/xóa mục tiêu tiết kiệm hoặc thêm thẻ (tag): chỉ gọi 1 API thay vì 6–7 API.
+  - Thêm/sửa/xóa giao dịch: chỉ gọi 2 API (`transactions` + `wallets`) và đánh dấu `dashboard`/`forecast`/`anomalies` cần làm mới khi người dùng quay lại mục tương ứng.
+  - Đổi bộ lọc tháng ở `Sổ giao dịch`: chỉ gọi 1 API (`transactions`) thay vì 10 API.
+- **Xử lý lỗi logout rõ ràng (`handleLogout`)**:
+  - Khóa nút trong lúc thoát (`Đang thoát...`), chống bấm đúp.
+  - Nếu lỗi mạng hoặc máy chủ trả 5xx/4xx: giữ nguyên trạng thái phiên trên giao diện và hiển thị thông báo lỗi rõ ràng để người dùng thử lại, không tự reset giả như đã đăng xuất an toàn.
+- **Bộ test frontend tự động**:
+  - `tests/frontend_reliability_test.mjs` + `tests/esm_loader.mjs` (Node 20 `node:test`, không cần cài thêm npm package).
+
+**Kiểm tra**
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `node --test tests/frontend_reliability_test.mjs` | PASS — 8/8 tests (DOM ID integrity 100%, CSRF/network/timeout/500/401, anti double-submit, logout failure/success, targeted refresh & lazy loading, partial network error retry UI, modal/tabs/section switch, boot network error) |
+| JS syntax (`node --check` cho `dashboard.js` và 6 file `modules/*.js`) | PASS — 7/7 files |
+| PHP syntax toàn project | PASS — 25/25 files |
+| Python unit tests | PASS — 16/16 tests |
+| Live browser E2E & visual trên `http://127.0.0.1:8092` | PASS — 0 console/page errors, 42/42 HTTP 200 (tất cả 6 module ES tải sạch), đăng nhập/đăng xuất, chuyển đủ 6 mục user, mở/đóng modal tài khoản, mở/đóng drawer tablet bằng nút & `Escape` |
+| Responsive overflow check trên browser thật | PASS — Desktop `1440x900`, Tablet `768x1024`, Mobile `375x812` đều không tràn ngang |
+
+**Cổng xác nhận Giai đoạn 4**
+
+- [x] Một thao tác chỉ reload dữ liệu liên quan.
+- [x] Không double-submit.
+- [x] Network failure hiển thị trạng thái rõ ràng (có nút Thử lại trên bảng lỗi).
+- [x] Logout failure không nuốt lỗi và không reset phiên giả.
+- [x] Không có lỗi DOM khi đổi section/modal.
+- [x] `dashboard.js` đã tách thành 6 module rõ ràng.
+- [x] Responsive & E2E pass trên browser thật ở desktop/tablet/mobile.
+- [x] Giai đoạn 4 đã hoàn thành.
 
 ### Giai đoạn 5 — ML/OCR và nghiệp vụ nâng cao
 

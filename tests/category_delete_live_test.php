@@ -101,13 +101,16 @@ try {
     $insertUser->execute([$roleId, 'Phase 3 Category Test', $email, password_hash($password, PASSWORD_DEFAULT)]);
     $userId = (int)$pdo->lastInsertId();
 
-    $login = http_request('POST', '/api/auth.php?action=login', '', null, [
+    $sessionRes = http_request('GET', '/api/auth.php?action=session');
+    assert_status($sessionRes, 200, 'Public session category test');
+    $pubCsrf = (string)(json_body($sessionRes)['csrf_token'] ?? '');
+    $login = http_request('POST', '/api/auth.php?action=login', $sessionRes['cookie'], $pubCsrf, [
         'email' => $email,
         'password' => $password,
     ]);
     assert_status($login, 200, 'Login category test');
     $loginPayload = json_body($login);
-    $cookie = $login['cookie'];
+    $cookie = $login['cookie'] !== '' ? $login['cookie'] : $sessionRes['cookie'];
     $csrfToken = (string)($loginPayload['csrf_token'] ?? '');
     assert_true($cookie !== '' && $csrfToken !== '', 'Login không trả cookie/CSRF.');
 

@@ -93,7 +93,13 @@ function json_body(array $response): array
 
 function login_user(string $email): array
 {
-    $response = http_request('POST', '/api/auth.php?action=login', '', null, [
+    $sessionRes = http_request('GET', '/api/auth.php?action=session');
+    assert_status($sessionRes, 200, 'Public session ' . $email);
+    $sessionPayload = json_body($sessionRes);
+    $pubCookie = $sessionRes['cookie'];
+    $pubCsrf = (string)($sessionPayload['csrf_token'] ?? '');
+
+    $response = http_request('POST', '/api/auth.php?action=login', $pubCookie, $pubCsrf, [
         'email' => $email,
         'password' => 'Demo123!',
     ]);
@@ -101,7 +107,7 @@ function login_user(string $email): array
     $payload = json_body($response);
     assert_true(($payload['success'] ?? false) === true, 'Login ' . $email . ' không trả success.');
     return [
-        'cookie' => $response['cookie'],
+        'cookie' => $response['cookie'] !== '' ? $response['cookie'] : $pubCookie,
         'csrf' => (string)($payload['csrf_token'] ?? ''),
     ];
 }

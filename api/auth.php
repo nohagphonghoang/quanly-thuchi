@@ -9,7 +9,14 @@ $action = $_GET['action'] ?? '';
 if ($method === 'GET' && $action === 'session') {
     $sessionUser = current_user();
     if (!$sessionUser || !isset($sessionUser['id'])) {
-        json_response(['authenticated' => false, 'user' => null], 200);
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            session_start();
+        }
+        json_response([
+            'authenticated' => false,
+            'user' => null,
+            'csrf_token' => csrf_token(),
+        ], 200);
     }
     $user = require_authenticated_user(false);
     json_response([
@@ -30,6 +37,7 @@ if ($method === 'GET' && $action === 'me') {
 }
 
 if ($method === 'POST' && $action === 'logout') {
+    verify_origin_policy();
     $user = current_user();
     if ($user) {
         verify_csrf_token();
@@ -40,6 +48,7 @@ if ($method === 'POST' && $action === 'logout') {
 }
 
 if ($method === 'POST' && $action === 'login') {
+    verify_csrf_token();
     $input = request_json();
     $email = is_string($input['email'] ?? null) ? mb_strtolower(trim((string)$input['email'])) : '';
     $password = is_string($input['password'] ?? null) ? (string)$input['password'] : '';
@@ -48,6 +57,8 @@ if ($method === 'POST' && $action === 'login') {
     }
 
     $ip = client_ip();
+    $emailLimit = env_positive_int('LOGIN_RATE_LIMIT_EMAIL', 10);
+    $ipLimit = env_positive_int('LOGIN_RATE_LIMIT_IP', 50);
     $emailAttemptStmt = $pdo->prepare(
         "SELECT COUNT(*)
          FROM audit_logs
@@ -56,16 +67,20 @@ if ($method === 'POST' && $action === 'login') {
            AND entity_id = ?"
     );
     $emailAttemptStmt->execute([$email]);
-    $ipAttemptStmt = $pdo->prepare(
-        "SELECT COUNT(*)
-         FROM audit_logs
-         WHERE action = 'login_failed'
-           AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
-           AND ip_address = ?"
-    );
-    $ipAttemptStmt->execute([$ip]);
+    $ipFailedCount = 0;
+    if ($ip !== '') {
+        $ipAttemptStmt = $pdo->prepare(
+            "SELECT COUNT(*)
+             FROM audit_logs
+             WHERE action = 'login_failed'
+               AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+               AND ip_address = ?"
+        );
+        $ipAttemptStmt->execute([$ip]);
+        $ipFailedCount = (int)$ipAttemptStmt->fetchColumn();
+    }
     // Ngưỡng riêng theo email (10 lần/15 phút) và theo IP (50 lần/15 phút) để tránh khóa nhầm khi dùng chung NAT/Reverse Proxy
-    if ((int)$emailAttemptStmt->fetchColumn() >= 10 || (int)$ipAttemptStmt->fetchColumn() >= 50) {
+    if ((int)$emailAttemptStmt->fetchColumn() >= $emailLimit || $ipFailedCount >= $ipLimit) {
         json_response(['error' => 'Bạn đã thử đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.'], 429);
     }
 
@@ -91,6 +106,7 @@ if ($method === 'POST' && $action === 'login') {
         'email' => $user['email'],
         'role' => $user['role'],
     ];
+    $_SESSION['auth_pwd_fp'] = password_session_fingerprint((string)$user['password_hash']);
     session_mark_authenticated($_SESSION, time());
     $token = csrf_token(true);
     $pdo->prepare('UPDATE users SET last_login_at = NOW() WHERE user_id = ?')->execute([$user['user_id']]);
@@ -104,7 +120,9 @@ if ($method === 'POST' && $action === 'login') {
 }
 
 if ($method === 'POST' && $action === 'register') {
+    verify_csrf_token();
     $ip = client_ip();
+    $registerIpLimit = env_positive_int('REGISTER_RATE_LIMIT_IP', 10);
     if ($ip !== '') {
         $regLimitStmt = $pdo->prepare(
             "SELECT COUNT(*)
@@ -114,7 +132,7 @@ if ($method === 'POST' && $action === 'register') {
                AND ip_address = ?"
         );
         $regLimitStmt->execute([$ip]);
-        if ((int)$regLimitStmt->fetchColumn() >= 10) {
+        if ((int)$regLimitStmt->fetchColumn() >= $registerIpLimit) {
             json_response(['error' => 'Bạn đã tạo quá nhiều tài khoản trong thời gian ngắn. Vui lòng thử lại sau.'], 429);
         }
     }
@@ -157,7 +175,7 @@ if ($method === 'POST' && $action === 'register') {
         throw $exception;
     }
     audit_log($pdo, $userId, 'register', 'user', (string)$userId);
-    json_response(['success' => true], 201);
+    json_response(['success' => true, 'csrf_token' => csrf_token(true)], 201);
 }
 
 if ($method === 'POST' && $action === 'update_profile') {
@@ -192,8 +210,10 @@ if ($method === 'POST' && $action === 'change_password') {
         audit_log($pdo, (int)$user['id'], 'change_password_failed', 'user', (string)$user['id']);
         json_response(['error' => 'Mật khẩu hiện tại không chính xác.'], 400);
     }
+    $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
     $pdo->prepare('UPDATE users SET password_hash = ? WHERE user_id = ?')
-        ->execute([password_hash($newPassword, PASSWORD_DEFAULT), (int)$user['id']]);
+        ->execute([$newHash, (int)$user['id']]);
+    $_SESSION['auth_pwd_fp'] = password_session_fingerprint($newHash);
     session_regenerate_id(true);
     $token = csrf_token(true);
     audit_log($pdo, (int)$user['id'], 'change_password', 'user', (string)$user['id']);

@@ -4,17 +4,17 @@
 
 Xem chi tiết tại `docs/BAO_CAO_DANH_GIA_HIEN_TAI.md` (mục `0. Tóm tắt tiến độ hiện tại`).
 
-- **Nhánh hiện tại:** `ui-redesign` (commit gần nhất: `c9fd740`).
+- **Nhánh hiện tại:** `ui-redesign` (commit gần nhất: `6988bda` — `giaidoan3`).
 - **Đã hoàn thành:**
   - **GĐ 0** (Baseline & test matrix — phần static)
-  - **GĐ 1A** (Session idle/absolute timeout — `tests/session_timeout_test.php`)
-  - **GĐ 2** (Authorization & data isolation — 2A, 2B — `tests/authorization_live_test.php`)
-  - **GĐ 3** (Data integrity & logic tài chính — **đã xong đủ 3A, 3B, 3C, 3D**; trong đó 3A đã commit ở `c9fd740`, còn **3B, 3C, 3D đã PASS test nhưng chưa commit**)
+  - **GĐ 1** (Bảo mật nền & session — **đã xong đủ 1A + 1B**: idle/absolute timeout live-tested, CSRF login/register, Origin/Referer, proxy-safe IP/rate limit, thu hồi phiên chéo thiết bị khi đổi mật khẩu, CSP/HSTS — `tests/security_policy_test.php`, `tests/session_timeout_test.php`, `tests/phase1_security_live_test.php` PASS, 0 CSP violation trên browser thật — 1B chưa commit)
+  - **GĐ 2** (Authorization & data isolation — 2A, 2B — `tests/authorization_live_test.php` PASS)
+  - **GĐ 3** (Data integrity & logic tài chính — đủ 3A–3D, đã commit ở `6988bda`)
+  - **GĐ 4** (UI/UX & frontend reliability — tách 6 module ES trong `assets/js/modules/`, refresh chọn lọc theo section/resource, chống double-submit, xử lý lỗi logout & network, `tests/frontend_reliability_test.mjs` 9/9 PASS, live browser desktop/tablet/mobile PASS — chưa commit)
   - *Nâng cấp UI (`docs/UI_REDESIGN_LOG.md`): đã hoàn tất 8/8 giai đoạn.*
 - **Chưa hoàn thành / Tiếp theo:**
-  - Commit các thay đổi GĐ 3B–3D đang nằm trong working tree.
-  - Phần còn lại của **GĐ 1** (CSRF login/register, Origin/Referer, proxy-safe rate limit, CSP/HSTS, live session timeout test).
-  - **GĐ 4** (UI/UX & frontend reliability) → **GĐ 5** (ML/OCR & recurring) → **GĐ 6** (Backup/restore) → **GĐ 7** (Regression, E2E & release).
+  - Người dùng tự commit các thay đổi **GĐ 4** và **GĐ 1B** đang nằm trong working tree.
+  - **GĐ 5** (ML/OCR & recurring) → **GĐ 6** (Backup/restore) → **GĐ 7** (Regression, E2E & release).
 
 ## [LOCKED - OK]
 
