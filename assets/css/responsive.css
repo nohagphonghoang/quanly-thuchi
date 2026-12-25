@@ -137,7 +137,7 @@
   }
 }
 
-/* Container >= 980px: Full 5-column User KPIs only when workspace genuinely fits */
+/* Container >= 980px: Full 5-column User KPIs & 2-col Donut layout */
 @container workspace (min-width: 980px) {
   .kpi-grid-5 {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -146,6 +146,22 @@
   .kpi-grid-5 > :nth-child(-n+3),
   .kpi-grid-5 > :nth-child(n+4) {
     grid-column: auto;
+  }
+
+  .donut-layout {
+    grid-template-columns: minmax(175px, 210px) minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .donut-canvas-wrap {
+    height: 220px;
+    max-width: 210px;
+  }
+}
+
+@container workspace (min-width: 520px) and (max-width: 839.98px) {
+  .donut-layout {
+    grid-template-columns: minmax(190px, 225px) minmax(0, 1fr);
   }
 }
 
@@ -395,10 +411,17 @@
   }
 
   .topbar-lead {
-    flex: 1 1 100%;
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .alerts-center-wrap {
+    order: 2;
   }
 
   .topbar-tools {
+    order: 3;
     width: 100%;
   }
 
@@ -724,6 +747,12 @@
 
   .chart-wrap-short {
     height: 205px;
+  }
+
+  .app-toast-stack {
+    left: max(var(--space-3), var(--safe-left));
+    right: max(var(--space-3), var(--safe-right));
+    width: auto;
   }
 }
 

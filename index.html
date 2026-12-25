@@ -6,13 +6,13 @@
   <title>FinGuard — Quản lý thu chi &amp; phân tích tài chính</title>
   <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
   <link href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="assets/css/fonts.css?v=20261225-p2" rel="stylesheet">
-  <link href="assets/css/tokens.css?v=20261225-p2" rel="stylesheet">
-  <link href="assets/css/style.css?v=20261225-p2" rel="stylesheet">
-  <link href="assets/css/responsive.css?v=20261225-p2" rel="stylesheet">
+  <link href="assets/css/fonts.css?v=20261225-p3" rel="stylesheet">
+  <link href="assets/css/tokens.css?v=20261225-p3" rel="stylesheet">
+  <link href="assets/css/style.css?v=20261225-p3" rel="stylesheet">
+  <link href="assets/css/responsive.css?v=20261225-p3" rel="stylesheet">
   <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
   <script src="assets/vendor/chartjs/chart.umd.min.js" defer></script>
-  <script src="assets/js/dashboard.js?v=20261225-p2" defer></script>
+  <script src="assets/js/dashboard.js?v=20261225-p3" defer></script>
 </head>
 <body>
 
@@ -213,17 +213,32 @@
           <i class="bi bi-arrow-clockwise me-1"></i>Làm mới
         </button>
       </div>
+
+      <!-- Notification & Alert Bell Center -->
+      <div id="alertsCenterWrap" class="dropdown alerts-center-wrap">
+        <button id="alertsBellBtn" class="btn btn-outline-secondary btn-sm alerts-bell-btn" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Xem cảnh báo và thông báo">
+          <i class="bi bi-bell" aria-hidden="true"></i>
+          <span id="alertsBellBadge" class="alerts-bell-badge" hidden>0</span>
+        </button>
+        <div id="alertsDropdownPanel" class="dropdown-menu dropdown-menu-end alerts-panel" aria-labelledby="alertsBellBtn">
+          <div class="alerts-panel-header">
+            <span class="fw-bold small">Cảnh báo &amp; Thông báo</span>
+            <button id="clearAlertHistoryBtn" class="btn btn-link btn-sm p-0 text-decoration-none alerts-clear-btn" type="button">Xóa lịch sử</button>
+          </div>
+          <div id="alertsPanelBody" class="alerts-panel-body"></div>
+        </div>
+      </div>
     </header>
 
     <div class="app-content">
-      <div id="errorBox" class="alert alert-danger d-none py-2 small mb-3" role="alert"></div>
-      <div id="successBox" class="alert alert-success d-none py-2 small mb-3" role="status"></div>
+      <div id="errorBox" class="alert alert-danger d-none py-2 small mb-3" role="alert" hidden></div>
+      <div id="successBox" class="alert alert-success d-none py-2 small mb-3" role="status" hidden></div>
 
       <!-- ================= USER SECTIONS ================= -->
       <div id="userWorkspace" hidden>
         <!-- SECTION: OVERVIEW -->
         <section id="sec-userOverview" class="workspace-section">
-          <div id="insightBox" class="insight-banner mb-3" role="status" aria-live="polite">Đang tải phân tích tài chính...</div>
+          <div id="insightBox" class="insight-banner mb-3" role="status" aria-live="polite" hidden></div>
 
           <div class="kpi-grid kpi-grid-5 mb-4">
             <div>
@@ -267,8 +282,13 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title">Xu hướng thu, chi &amp; số dư ròng (6 tháng)</h2>
-                  <p class="section-sub mb-3">Theo dõi biến động dòng tiền theo từng tháng</p>
+                  <div class="chart-card-head mb-3">
+                    <div>
+                      <h2 class="section-title">Xu hướng thu, chi &amp; số dư ròng (6 tháng)</h2>
+                      <p class="section-sub">Theo dõi biến động dòng tiền theo từng tháng</p>
+                    </div>
+                    <div id="trendLegend" class="chart-legend-inline" aria-label="Chú thích biểu đồ xu hướng"></div>
+                  </div>
                   <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
                 </div>
               </article>
@@ -278,7 +298,13 @@
                 <div class="card-body">
                   <h2 class="section-title">Cơ cấu chi tiêu theo danh mục</h2>
                   <p class="section-sub mb-3">Tỷ trọng các khoản chi trong kỳ báo cáo</p>
-                  <div class="chart-wrap"><canvas id="donutChart"></canvas></div>
+                  <div class="donut-layout">
+                    <div class="chart-wrap donut-canvas-wrap">
+                      <canvas id="donutChart"></canvas>
+                      <div id="donutCenterLabel" class="donut-center-label" hidden></div>
+                    </div>
+                    <div id="donutLegend" class="donut-legend-list" aria-label="Chú thích cơ cấu chi tiêu"></div>
+                  </div>
                 </div>
               </article>
             </div>
@@ -287,8 +313,13 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title">Tiến độ sử dụng ngân sách</h2>
-                  <p class="section-sub mb-3">Xanh &lt; 85%, vàng 85–100%, đỏ &gt; 100%</p>
+                  <div class="chart-card-head mb-3">
+                    <div>
+                      <h2 class="section-title">Tiến độ sử dụng ngân sách</h2>
+                      <p class="section-sub">Xanh &lt; 85%, vàng 85–100%, đỏ &gt; 100%</p>
+                    </div>
+                    <div id="budgetLegend" class="chart-legend-inline" aria-label="Chú thích tiến độ ngân sách"></div>
+                  </div>
                   <div class="chart-wrap chart-wrap-short"><canvas id="budgetChart"></canvas></div>
                 </div>
               </article>
@@ -296,8 +327,13 @@
             <div>
               <article class="card surface-card h-100">
                 <div class="card-body">
-                  <h2 class="section-title">Dòng tiền theo ngày</h2>
-                  <p class="section-sub mb-3">Phân bổ thu và chi từng ngày trong kỳ</p>
+                  <div class="chart-card-head mb-3">
+                    <div>
+                      <h2 class="section-title">Dòng tiền theo ngày</h2>
+                      <p class="section-sub">Phân bổ thu và chi từng ngày trong kỳ</p>
+                    </div>
+                    <div id="dailyLegend" class="chart-legend-inline" aria-label="Chú thích dòng tiền theo ngày"></div>
+                  </div>
                   <div class="chart-wrap chart-wrap-short"><canvas id="dailyChart"></canvas></div>
                 </div>
               </article>
@@ -569,7 +605,7 @@
             <div class="card-body">
               <h2 class="section-title mb-1">Chi tiết dự báo tháng tới (Cố định / Biến đổi / Mùa vụ)</h2>
               <div id="olsComparison" class="small text-secondary mb-2"></div>
-              <div id="forecastLimitations" class="alert alert-warning py-2 small d-none mb-2"></div>
+              <div id="forecastLimitations" class="alert alert-warning py-2 small d-none mb-2" hidden></div>
               <div class="table-responsive table-shell">
                 <table class="table align-middle table-mobile-cards">
                   <thead><tr><th data-priority="primary">Khoản / Danh mục</th><th>Lớp</th><th>Ngày dự kiến</th><th class="text-end" data-priority="primary">Dự báo</th><th data-wrap="true">Khoảng tin cậy</th><th>Chênh lệch</th><th data-wrap="true" data-priority="low">Căn cứ</th></tr></thead>
